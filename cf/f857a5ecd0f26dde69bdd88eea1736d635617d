@@ -1,0 +1,109 @@
+internal/service/metrics_service_test.go
+  s_20ebb0cd3c1d01::t_7dca3785bf3f9d 1-45
+internal/domain/session.go
+  s_20ebb0cd3c1d01::t_d55243daa9174e 69-73
+internal/ingestion/otlp_parser.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 172
+internal/service/metrics_service.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 26,34-37,115
+  s_20ebb0cd3c1d01::t_09ff86e09683e4 38-39
+internal/handler/coverage_boost_test.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 8,114,116,124-128
+internal/service/trace_enricher.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 63-65,71
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 66-70
+web/static/js/replay.js
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 111
+web/static/index.html
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 99
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 154
+internal/handler/score_handler.go
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 4,8,31-34
+web/static/js/metrics.js
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 8,22-25
+internal/domain/metrics.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 33,64-67
+internal/service/antigravity.go
+  s_20ebb0cd3c1d01::t_d55243daa9174e 36-38
+internal/antigravity/hook.go
+  s_20ebb0cd3c1d01::t_d55243daa9174e 11,55-66,84
+internal/antigravity/hook_test.go
+  s_20ebb0cd3c1d01::t_d55243daa9174e 47,76-78
+  s_20ebb0cd3c1d01::t_317b600658b9e9 79-97
+internal/stream/decoder.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 35-37,48-52,58-59,69,71-77,81-84,122
+internal/service/event_bus.go
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 20-21
+  s_20ebb0cd3c1d01::t_79b35bf7d0ba94 22-26
+internal/service/trace_service.go
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 160-168,172,174-177
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 54-64,66-69,79,81,123-133
+  s_20ebb0cd3c1d01::t_294fd5287e37c4 178-179
+internal/handler/trace_handler.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 75-79
+web/static/js/app.js
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 169-175,197
+internal/repository/memory_store.go
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 37-42,45-52,64-70,112
+web/static/js/waterfall.js
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 62,159
+internal/repository/score_store.go
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 4-5,10-13,18-37,40-43,47,50-51,53,56,59-61,63
+internal/stream/stream.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 100-101,106
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 133-134,152-170
+  s_20ebb0cd3c1d01::t_1ff8a2fbd7a411 171-175
+internal/domain/trace.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 70
+internal/service/antigravity_test.go
+  s_20ebb0cd3c1d01::t_d55243daa9174e 29-31,43-44
+internal/domain/privacy.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 25
+internal/ingestion/otlp_log_helper.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 172-175
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 50
+web/static/js/sessions.js
+  s_20ebb0cd3c1d01::t_b24411aabff3b8 56-67,73-74,81,101-106
+internal/cli/daemon.go
+  s_20ebb0cd3c1d01::t_fe1a4206f13a90 139-143
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 22,47,61-63
+internal/domain/trace_ops.go
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 8-16
+README.md
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 73,76,97-98,117
+  s_20ebb0cd3c1d01::t_2419ebefff88cc 159-160
+internal/stream/events.go
+  s_20ebb0cd3c1d01::t_2aba0daccc838e 8,32,85-98
+.gitattributes
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 1-4
+internal/service/score_service.go
+  s_20ebb0cd3c1d01::t_ef21f37f3ca7f1 10,17-19,31
+.github/workflows/test.yml
+  s_20ebb0cd3c1d01::t_cb185500cb6e80 1-48
+cmd/server/main.go
+  s_20ebb0cd3c1d01::t_625d98f5c8a6bc 43
+internal/handler/score_handler_test.go
+  s_20ebb0cd3c1d01::t_9db9c30cd89524 17,19
+internal/repository/score_store_test.go
+  s_20ebb0cd3c1d01::t_34e684946627e1 11-19,33-37,39-40,42-47,56-57
+internal/service/score_service_test.go
+  s_20ebb0cd3c1d01::t_afa45a55eaa371 13-14
+scripts/smoke.py
+  s_20ebb0cd3c1d01::t_6bacff6536174f 1-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cff857a5ecd0f26dde69bdd88eea1736d635617d",
+  "prompts": {},
+  "sessions": {
+    "s_20ebb0cd3c1d01": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2be20-d0da-7790-a84f-62217d44bbc8",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Sundaram Kumar Jha <jhasundaram@outlook.com>"
+    }
+  }
+}
