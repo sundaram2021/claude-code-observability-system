@@ -26,6 +26,9 @@ func TestIDEConversations(t *testing.T) {
 		}
 	}
 	send("SessionStart", "main", false, false)
+	if s, err := store.GetSession("antigravity-ide-main"); err != nil || s.Status != domain.StatusRunning {
+		t.Fatalf("active session: %+v %v", s, err)
+	}
 	send("PreInvocation", "main", false, false)
 	send("PostInvocation", "main", false, false)
 	send("PreToolUse", "child", false, false)
@@ -37,6 +40,8 @@ func TestIDEConversations(t *testing.T) {
 	send("PostToolUse", "main", false, false)
 	send("Stop", "main", false, true)
 	send("Stop", "main", false, true)
+	send("PostToolUse", "child", true, false)
+	send("PostInvocation", "main", false, false)
 	rows, n, err := svc.ListTraces(domain.TraceFilter{})
 	if err != nil || n != 1 {
 		t.Fatalf("got %d turns: %v", n, err)

@@ -72,7 +72,11 @@ func (h *TraceHandler) CreateTrace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.traceService.IngestTrace(&trace); err != nil {
+	ingest := h.traceService.IngestTrace
+	if r.URL.Query().Get("stream") == "1" {
+		ingest = h.traceService.IngestStreamEvent
+	}
+	if err := ingest(&trace); err != nil {
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

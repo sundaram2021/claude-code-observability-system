@@ -5,7 +5,7 @@ const MetricsView = {
     State.metrics = metrics;
 
     document.getElementById('m-traces').textContent = metrics.totalTraces.toLocaleString();
-    document.getElementById('m-spans').textContent = `${metrics.totalSpans.toLocaleString()} spans`;
+    document.getElementById('m-spans').textContent = `${metrics.totalSpans.toLocaleString()} spans · ${metrics.totalSessions.toLocaleString()} sessions`;
 
     document.getElementById('m-cost').textContent = formatUSD(metrics.totalCostUsd);
     document.getElementById('m-savings').textContent = `Saved ${formatUSD(metrics.totalCacheSavingsUsd)} cache`;
@@ -19,10 +19,10 @@ const MetricsView = {
     document.getElementById('m-speed').textContent = speed;
     document.getElementById('m-ttft').textContent = ttftText;
 
-    const ctxSat = (metrics.avgContextSaturation || 0).toFixed(1);
-    document.getElementById('m-context').textContent = `${ctxSat}%`;
-    const ctxToks = metrics.tokens?.contextTokens || (metrics.tokens?.inputTokens || 0) + (metrics.tokens?.cacheReadInputTokens || 0);
-    document.getElementById('m-context-toks').textContent = `${formatTokens(ctxToks)} / 200k tokens`;
+    const samples = metrics.contextSamples;
+    document.getElementById('m-context').textContent = samples ? metrics.avgContextSaturation.toFixed(1)+'%' : '—';
+    document.getElementById('m-context-toks').textContent = samples
+      ? `${samples} request${samples === 1 ? '' : 's'} with known limits` : 'Limit unavailable';
 
     if (metrics.missingUsage) {
       const allMissing = metrics.missingUsage === metrics.totalTraces;

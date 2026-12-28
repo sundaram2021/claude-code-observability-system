@@ -51,7 +51,22 @@ func (s *TraceService) IngestTrace(t *domain.Trace) error {
 	return s.ingestLocked(t)
 }
 
+// IngestStreamEvent accepts one append-only CLI item plus its workflow and
+// optional children. A replay can have different wall-clock arrival times.
+func (s *TraceService) IngestStreamEvent(t *domain.Trace) error {
+	if t == nil || len(t.Spans) < 2 || t.Spans[1] == nil || t.Spans[1].ID == "" {
+		return repository.ErrInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.mergeLocked(t, t.Spans[1].ID)
+}
+
 func (s *TraceService) ingestLocked(t *domain.Trace) error {
+	return s.mergeLocked(t, "")
+}
+
+func (s *TraceService) mergeLocked(t *domain.Trace, eventID string) error {
 	t.RootSpan = nil
 	for _, p := range t.Spans {
 		if p == nil {
@@ -61,8 +76,9 @@ func (s *TraceService) ingestLocked(t *domain.Trace) error {
 		if p.ID == "" {
 			p.ID = generateID("span_")
 		}
-		if p.Tool != nil && (p.Tool.IsError || p.Tool.ExitCode != 0) {
+		if p.Tool != nil && (p.Status == domain.StatusError || p.Tool.IsError || p.Tool.ExitCode != 0) {
 			p.Status = domain.StatusError
+			p.Tool.IsError = true
 		}
 	}
 	if t.IsStartupPlumbing() {
@@ -104,6 +120,17 @@ func (s *TraceService) ingestLocked(t *domain.Trace) error {
 			return repository.ErrInvalid
 		}
 		copyTrace := *existing
+		if eventID != "" {
+			for _, p := range existing.Spans {
+				if p.ID == eventID {
+					*t = *existing
+					return nil
+				}
+			}
+			if t.UserOutput != "" {
+				copyTrace.UserOutput = t.UserOutput
+			}
+		}
 		copyTrace.Spans = make([]*domain.Span, len(existing.Spans))
 		for i, p := range existing.Spans {
 			cp := *p
@@ -130,12 +157,26 @@ func (s *TraceService) ingestLocked(t *domain.Trace) error {
 	// Persist only the flat representation. The detail route builds the tree.
 	t.RootSpan = nil
 
-	if err := s.repo.SaveTrace(t); err != nil {
+	var affected string
+	if store, ok := s.repo.(interface {
+		SaveTraceWithEviction(*domain.Trace) (string, error)
+	}); ok {
+		affected, err = store.SaveTraceWithEviction(t)
+	} else {
+		err = s.repo.SaveTrace(t)
+	}
+	if err != nil {
 		return err
 	}
 	if s.bus != nil && s.bus.SubscriberCount() > 0 {
-		ev := RealtimeEvent{Type: EventTraceCreated, Trace: t}
+		ev := RealtimeEvent{Type: EventTraceCreated, Trace: t, AffectedID: affected}
 		if repo, ok := s.repo.(repository.SessionRepository); ok && t.SessionID != "" {
+			if affected != "" {
+				if previous, err := repo.GetSession(affected); err == nil {
+					summary := previous.ToSummary()
+					ev.Retained = &summary
+				}
+			}
 			if sess, err := repo.GetSession(t.SessionID); err == nil {
 				summary := sess.ToSummary()
 				ev.Session = &summary

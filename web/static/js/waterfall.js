@@ -59,7 +59,7 @@ const WaterfallView = {
         </div>
         ${ioHtml}
         <div class="trace-sub-bar">
-          <div style="display:flex;align-items:center;gap:14px">${this.renderTokenBar(trace.totalTokens)}${trace.usageUnavailable ? '' : this.renderContextGauge(trace.contextSaturationPct || 0)}</div>
+          <div style="display:flex;align-items:center;gap:14px">${this.renderTokenBar(trace.totalTokens)}${trace.usageUnavailable ? '' : trace.totalTokens?.contextWindowLimit ? this.renderContextGauge(trace.contextSaturationPct) : '<span class="muted">Context limit unavailable</span>'}</div>
           <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">Session: ${escapeHtml((trace.sessionId || trace.id).slice(0, 12))}...</div>
         </div>
         <div class="trace-body">${flatNodes.map((n) => this.renderTreeNode(n, trace, maxDur)).join('')}</div>
@@ -156,7 +156,7 @@ const WaterfallView = {
 
   renderContextGauge(pct) {
     const cls = pct > 75 ? 'danger' : pct > 50 ? 'warning' : '';
-    return `<div class="context-gauge" title="Context Saturation against 200k limit"><span>Context: ${pct.toFixed(1)}%</span><div class="gauge-bar"><div class="gauge-fill ${cls}" style="width:${Math.min(pct, 100)}%"></div></div></div>`;
+    return `<div class="context-gauge" title="Highest context use per request"><span>Peak context ${pct.toFixed(1)}%</span><div class="gauge-bar"><div class="gauge-fill ${cls}" style="width:${Math.min(pct, 100)}%"></div></div></div>`;
   },
 
   attachEventListeners() {

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/handler"
@@ -110,9 +111,9 @@ func TestHandler_PanicInRouter(t *testing.T) {
 }
 
 func TestHandler_Shutdown(t *testing.T) {
-	called := false
+	called := make(chan struct{})
 	router := handler.NewRouter(handler.RouterConfig{
-		OnShutdown: func() { called = true },
+		OnShutdown: func() { close(called) },
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/shutdown", nil)
 	w := httptest.NewRecorder()
@@ -120,6 +121,9 @@ func TestHandler_Shutdown(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("expected 200 for shutdown, got %d", w.Code)
 	}
-	_ = called
+	select {
+	case <-called:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shutdown callback did not run")
+	}
 }
-

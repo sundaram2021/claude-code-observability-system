@@ -30,6 +30,7 @@ type SystemMetrics struct {
 	AvgTTFTMs            float64          `json:"avgTtftMs"`
 	AvgTokensPerSec      float64          `json:"avgTokensPerSec"`
 	AvgContextSaturation float64          `json:"avgContextSaturation"`
+	ContextSamples       int              `json:"contextSamples"`
 	SelfCorrectionRate   float64          `json:"selfCorrectionRate"`
 	ToolDurationMs       float64          `json:"toolDurationMs"`
 	GenerationDurationMs float64          `json:"generationDurationMs"`
@@ -55,12 +56,15 @@ func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.Tokens.CacheCreation5mTokens += s.Tokens.CacheCreation5mTokens
 	sm.Tokens.CacheCreation1hTokens += s.Tokens.CacheCreation1hTokens
 	sm.Tokens.TotalTokens += s.Tokens.TotalTokens
-	sm.Tokens.ContextTokens += s.Tokens.ContextTokens
 
 	if s.Kind == SpanKindTool {
 		sm.ToolDurationMs += s.DurationMs
 	} else if s.Kind == SpanKindGeneration {
 		sm.GenerationDurationMs += s.DurationMs
+		if s.Tokens.ContextWindowLimit > 0 && s.Tokens.ContextTokens > 0 {
+			sm.ContextSamples++
+			sm.AvgContextSaturation += (s.Tokens.ContextSaturationPct - sm.AvgContextSaturation) / float64(sm.ContextSamples)
+		}
 	}
 
 	if s.CostUSD > 0 {
@@ -83,10 +87,5 @@ func (sm *SystemMetrics) FinalizeRates() {
 	sm.TotalUncachedCostUSD = sm.TotalCostUSD + sm.TotalCacheSavingsUSD
 	if sm.TotalCostUSD > 0 && sm.TotalUncachedCostUSD > 0 {
 		sm.CacheMultiplier = sm.TotalUncachedCostUSD / sm.TotalCostUSD
-	}
-	sm.Tokens.ContextWindowLimit = 200000
-	if sm.TotalTraces > 0 {
-		avgCtx := float64(sm.Tokens.ContextTokens) / float64(sm.TotalTraces)
-		sm.AvgContextSaturation = (avgCtx / 200000.0) * 100.0
 	}
 }

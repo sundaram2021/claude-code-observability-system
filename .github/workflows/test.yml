@@ -1,0 +1,48 @@
+name: Native integration tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Same-repository PRs already run on push.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.6'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Check source and run the race detector
+        shell: bash
+        env:
+          OBS_DB: ':memory:'
+        run: |
+          go mod verify
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Test the native release package
+        shell: bash
+        run: |
+          target="server-$(go env GOOS)-$(go env GOARCH)$(go env GOEXE)"
+          CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/$target" ./cmd/server
+          cmp "$RUNNER_TEMP/$target" "bin/$target"
+          python scripts/smoke.py "bin/$target"

@@ -67,6 +67,7 @@ type Span struct {
 	CostUSD      float64           `json:"costUsd"`
 	Tool         *ToolCall         `json:"tool,omitempty"`
 	ErrorMsg     string            `json:"errorMsg,omitempty"`
+	Message      string            `json:"message,omitempty"`
 	Metadata     map[string]string `json:"metadata,omitempty"`
 	Children     []*Span           `json:"children,omitempty"`
 }

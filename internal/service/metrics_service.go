@@ -23,13 +23,19 @@ func NewMetricsService(traceRepo repository.TraceRepository, sessRepo repository
 
 // GetMetrics aggregates all system statistics across all recorded traces.
 func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
-	traces, _, err := s.traceRepo.ListTraces(domain.TraceFilter{Limit: 5000})
+	traces, _, err := s.traceRepo.ListTraces(domain.TraceFilter{})
 	if err != nil {
 		return nil, err
 	}
 
 	metrics := &domain.SystemMetrics{
 		TotalTraces: len(traces),
+	}
+	if s.sessRepo != nil {
+		_, metrics.TotalSessions, err = s.sessRepo.ListSessions(1, 0)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	toolMap := make(map[string]*domain.ToolUsageStat)
@@ -106,7 +112,7 @@ func (s *MetricsService) aggregateTool(span *domain.Span, tools map[string]*doma
 }
 
 func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*domain.ModelUsageStat, missingUsage bool) {
-	if span.Model == "" {
+	if span.Kind != domain.SpanKindGeneration || span.Model == "" {
 		return
 	}
 	m := span.Model

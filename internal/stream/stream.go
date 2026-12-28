@@ -97,12 +97,13 @@ func Pipe(source string, port int) error {
 		return err
 	}
 	defer sendLease("stop")
-	return Read(io.TeeReader(os.Stdin, os.Stdout), source, os.Getenv("OBS_RUN_ID"), os.Getenv("OBS_MODEL"), cfg.Capture, func(t *domain.Trace) error {
+	capture := cfg.Capture && os.Getenv("OBS_CAPTURE_CONTENT") == "1"
+	return Read(io.TeeReader(os.Stdin, os.Stdout), source, os.Getenv("OBS_RUN_ID"), os.Getenv("OBS_MODEL"), capture, func(t *domain.Trace) error {
 		b, err := json.Marshal(t)
 		if err != nil {
 			return err
 		}
-		res, err := client.Post(url+"traces?compact=1", "application/json", bytes.NewReader(b))
+		res, err := client.Post(url+"traces?compact=1&stream=1", "application/json", bytes.NewReader(b))
 		if err != nil {
 			return err
 		}
@@ -129,6 +130,8 @@ func Import(input io.Reader, port int) error {
 			continue
 		}
 		t.RootSpan = nil
+		scores := t.Scores
+		t.Scores = nil
 		for _, p := range t.Spans {
 			if p != nil {
 				p.Children = nil
@@ -145,6 +148,30 @@ func Import(input io.Reader, port int) error {
 		res.Body.Close()
 		if res.StatusCode != 201 {
 			return fmt.Errorf("import row %d: %s", i, res.Status)
+		}
+		// Restore evaluations through the same validation and persistence
+		// path as manual scores. Trace redaction still applies to the turn.
+		for j, score := range scores {
+			if score == nil || score.Name == "" {
+				continue
+			}
+			score.TraceID = t.ID
+			if score.ID == "" {
+				score.ID = fmt.Sprintf("legacy-%s-%d", t.ID, j)
+			}
+			data, err := json.Marshal(score)
+			if err != nil {
+				return err
+			}
+			res, err := client.Post(fmt.Sprintf("http://127.0.0.1:%d/api/v1/scores", port), "application/json", bytes.NewReader(data))
+			if err != nil {
+				return err
+			}
+			io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+			if res.StatusCode != http.StatusCreated {
+				return fmt.Errorf("import row %d score %d: %s", i, j, res.Status)
+			}
 		}
 	}
 	return nil

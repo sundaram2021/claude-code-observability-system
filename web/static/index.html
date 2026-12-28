@@ -96,7 +96,7 @@
       <div class="metric-card"><div class="metric-label">Known spend</div><div class="metric-val cost-accent" id="m-cost">$0.00</div><div class="metric-sub success-accent" id="m-savings">Saved $0.00 cache</div></div>
       <div class="metric-card"><div class="metric-label">Prompt Cache ROI</div><div class="metric-val" id="m-roi" style="color:var(--success)">0.0x</div><div class="metric-sub" id="m-cache-hit">0% Cache Hit</div></div>
       <div class="metric-card"><div class="metric-label">Velocity &amp; TTFT</div><div class="metric-val" id="m-speed">0 tok/s</div><div class="metric-sub" id="m-ttft">0ms TTFT</div></div>
-      <div class="metric-card"><div class="metric-label">Context Saturation (200k)</div><div class="metric-val" id="m-context">0.0%</div><div class="metric-sub" id="m-context-toks">0 / 200k tokens</div></div>
+      <div class="metric-card"><div class="metric-label">Average context use</div><div class="metric-val" id="m-context">—</div><div class="metric-sub" id="m-context-toks">Limit unavailable</div></div>
       <div class="metric-card"><div class="metric-label">Agent Resilience</div><div class="metric-val" id="m-resilience" style="color:#58a6ff">100%</div><div class="metric-sub" id="m-error-rate">0.0% failure rate</div></div>
     </section>
 
@@ -151,7 +151,7 @@
 opencode run --format json "Review my diff" | server stream opencode</pre>
         <h3>Antigravity IDE</h3>
         <pre class="code-block">server antigravity install "/path/to/project"</pre>
-        <p>Reopen the project and check <strong>… → Customizations → Hooks</strong> in the agent side panel. Start a conversation to see model calls, tools and subagents. Token counts and cost are unavailable.</p>
+        <p>Reopen the project in Antigravity IDE. Ask the agent to read a file and look for the session here. The workspace hook uses the IDE directory or a matching IDE host and conversation. IDE hooks omit token counts and cost.</p>
         <p>Keep the machine-specific entry in <code>.agents/hooks.json</code> local. To remove it, run <code>server antigravity uninstall "/path/to/project"</code> with the same binary and port.</p>
         <h3>Control what you record</h3>
         <p>Prompt, response and tool content are off by default. Set <code>OBS_CAPTURE_CONTENT=1</code> before starting the collector and the recording client to opt in. IDs, project, tool names, metrics and your manual scores remain visible.</p>

@@ -34,9 +34,22 @@ func NewMemoryStore(maxTraces, maxSessions int) *MemoryStore {
 		spanIndex: make(map[string]*domain.Span), sessions: make(map[string]*domain.Session), members: make(map[string]map[string]*domain.Trace)}
 }
 func (s *MemoryStore) SaveTrace(t *domain.Trace) error {
+	_, err := s.SaveTraceWithEviction(t)
+	return err
+}
+
+// SaveTraceWithEviction returns the other session affected by retention.
+func (s *MemoryStore) SaveTraceWithEviction(t *domain.Trace) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.save(t)
+	var affected string
+	if t != nil && s.traceIndex[t.ID] == nil && s.order.Len() >= s.capacity {
+		id := s.order.Back().Value.(*domain.Trace).SessionID
+		if id != t.SessionID && s.sessions[id] != nil {
+			affected = id
+		}
+	}
+	return affected, s.save(t)
 }
 func (s *MemoryStore) save(t *domain.Trace) error {
 	if t == nil || t.ID == "" {
@@ -48,6 +61,13 @@ func (s *MemoryStore) save(t *domain.Trace) error {
 		}
 	}
 	old := s.traceIndex[t.ID]
+	if old != nil {
+		// A rating may have arrived while the next trace fragment was merging.
+		// Scores are updated separately, never replaced by an older snapshot.
+		if current := old.Value.(*domain.Trace); current != t {
+			t.Scores = current.Scores
+		}
+	}
 	evict := ""
 	if old == nil && s.order.Len() >= s.capacity {
 		old = s.order.Back()
@@ -89,7 +109,7 @@ func (s *MemoryStore) remove(e *list.Element, replacingSession string) {
 	}
 	if id := t.SessionID; id != "" {
 		delete(s.members[id], t.ID)
-		if id != replacingSession {
+		if id != replacingSession && (s.sessions[id] != nil || len(s.members[id]) == 0) {
 			s.rebuild(id)
 		}
 	}
@@ -101,16 +121,6 @@ func (s *MemoryStore) GetTrace(id string) (*domain.Trace, error) {
 		return e.Value.(*domain.Trace), nil
 	}
 	return nil, ErrNotFound
-}
-func (s *MemoryStore) AttachScore(score *domain.Score) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e := s.traceIndex[score.TraceID]; e != nil {
-		t := *e.Value.(*domain.Trace)
-		t.Scores = append(append([]*domain.Score(nil), t.Scores...), score)
-		return s.save(&t)
-	}
-	return nil
 }
 func (s *MemoryStore) SaveSpan(p *domain.Span) error {
 	if p == nil || p.ID == "" {

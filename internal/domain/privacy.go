@@ -22,6 +22,7 @@ func (t *Trace) Redact() {
 		}
 		p.Metadata = nil
 		p.ErrorMsg = ""
+		p.Message = ""
 		p.Children = nil
 		if p.Tool != nil {
 			p.Tool.Input = ""

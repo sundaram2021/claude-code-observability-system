@@ -19,7 +19,7 @@ var ExecCommand = exec.Command
 
 // IsRunning performs a fast TCP check to verify if the server is active.
 func IsRunning(port int) bool {
-	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 50*time.Millisecond)
+	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 250*time.Millisecond)
 	if err != nil {
 		return false
 	}
@@ -44,6 +44,7 @@ func StartBackground(port int) error {
 	cmd.Stdin = nil
 	logPath := filepath.Join(os.TempDir(), "claude-observability.log")
 	if logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
+		defer logFile.Close()
 		cmd.Stdout = logFile
 		cmd.Stderr = logFile
 	} else {
@@ -57,8 +58,9 @@ func StartBackground(port int) error {
 		return fmt.Errorf("failed to start background daemon: %w", err)
 	}
 
-	// Wait up to 1 second for port to be ready
-	for i := 0; i < 20; i++ {
+	// Keep startup within the Node hook's five-second timeout.
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
 		if IsRunning(port) {
 			fmt.Printf("✓ Started Claude Code Observability daemon on http://localhost:%d (PID %d)\n", port, cmd.Process.Pid)
@@ -134,7 +136,11 @@ func PrintStatus(port int) error {
 		fmt.Printf(" Cache Hit %%:  %.1f%%\n", m.CacheHitRate)
 	}
 	fmt.Printf(" TTFT & Speed: %.0fms TTFT (%.1f tok/s)\n", m.AvgTTFTMs, m.AvgTokensPerSec)
-	fmt.Printf(" Context Sat:  %.1f%% of 200k limit\n", m.AvgContextSaturation)
+	if m.ContextSamples > 0 {
+		fmt.Printf(" Context Sat:  %.1f%% across %d requests with known limits\n", m.AvgContextSaturation, m.ContextSamples)
+	} else {
+		fmt.Println(" Context Sat:  unavailable")
+	}
 	fmt.Printf(" Avg Latency:  %.0fms (P95: %.0fms)\n", m.AvgLatencyMs, m.P95LatencyMs)
 	fmt.Printf(" Resilience:   %.1f%% self-correction (Error Rate: %.1f%%)\n", m.SelfCorrectionRate, m.ErrorRate)
 	fmt.Printf("========================================================\n")

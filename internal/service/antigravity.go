@@ -33,8 +33,9 @@ func (s *TraceService) IngestIDE(e antigravity.Event, now time.Time) error {
 	}
 	t := &domain.Trace{SessionID: session, Project: "Antigravity IDE", Name: "Agent turn", EndTime: now, UsageUnavailable: true}
 	if active == nil {
-		// A repeated Stop or a late subagent shutdown must not open a new turn.
-		if e.Kind == "Stop" {
+		// Terminal notifications can be retried after the turn has closed.
+		// A new turn must have a start event.
+		if e.Kind == "Stop" || e.Kind == "PostToolUse" || e.Kind == "PostInvocation" {
 			return nil
 		}
 		t.ID, t.StartTime = generateID("ide_"), now

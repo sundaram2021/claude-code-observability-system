@@ -32,6 +32,9 @@ func (d *decoder) decode(e event) *domain.Trace {
 	root := &domain.Span{ID: id, TraceID: id, SessionID: session, Kind: domain.SpanKindWorkflow, Name: d.source, StartTime: d.start, EndTime: at, Status: domain.StatusSuccess}
 	t.Spans = []*domain.Span{root, p}
 	if e.Type == "error" || e.Type == "turn.failed" {
+		if e.Severity == "warning" && d.turn == 0 && d.source == "codex" {
+			return nil
+		}
 		if e.Severity != "warning" {
 			p.Status = domain.StatusError
 		}
@@ -42,14 +45,18 @@ func (d *decoder) decode(e event) *domain.Trace {
 		item := e.Item
 		switch e.Type {
 		case "item.started":
-			d.calls[item.ID] = call{at, first(item.Tool, item.Type), item.Command}
+			c := call{at: at, name: first(item.Tool, item.Type)}
+			if d.capture {
+				c.input = clip(first(item.Command, payload(item.Arguments)))
+			}
+			d.calls[item.ID] = c
 			return nil
 		case "item.completed":
 			c := d.calls[item.ID]
 			delete(d.calls, item.ID)
 			c.name = first(item.Tool, item.Type, c.name)
-			if c.input == "" {
-				c.input = item.Command
+			if d.capture && c.input == "" {
+				c.input = first(item.Command, payload(item.Arguments))
 			}
 			if item.ID != "" {
 				p.ID = id + "-" + item.ID
@@ -59,14 +66,22 @@ func (d *decoder) decode(e event) *domain.Trace {
 				p.Name = "Response"
 				if d.capture {
 					t.UserOutput = clip(item.Text)
+					p.Message = t.UserOutput
 				}
-			case "reasoning":
-				return nil
-			default:
-				d.tool(p, c, item.Output, item.Exit, item.Status == "failed")
+			case "command_execution", "mcp_tool_call", "collab_tool_call", "file_change", "web_search", "dynamic_tool_call":
+				failed := item.Status == "failed" || payload(item.Error) != ""
+				output := item.Output
+				if d.capture {
+					output = first(output, payload(item.Error), payload(item.Result))
+				}
+				d.tool(p, c, output, item.Exit, failed)
 				for _, child := range item.Receivers {
 					t.Spans = append(t.Spans, &domain.Span{ID: "agent_" + child, ParentID: p.ID, TraceID: id, SessionID: session, Name: "Subagent", Kind: domain.SpanKindWorkflow, Status: p.Status, StartTime: p.StartTime, EndTime: at})
 				}
+			default:
+				// Includes Codex's startup diagnostics (item.type=error).
+				// Leave them on stdout without manufacturing a tool or turn.
+				return nil
 			}
 		case "turn.completed":
 			p.Kind = domain.SpanKindGeneration
@@ -104,6 +119,7 @@ func (d *decoder) decode(e event) *domain.Trace {
 			p.Name = "Response"
 			if d.capture {
 				t.UserOutput = clip(part.Text)
+				p.Message = t.UserOutput
 			}
 		default:
 			return nil

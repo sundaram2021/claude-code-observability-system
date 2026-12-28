@@ -10,8 +10,8 @@ import (
 
 func TestScoreService_RecordAndLinkToTrace(t *testing.T) {
 	traceStore := repository.NewMemoryStore(10, 10)
-	scoreStore := repository.NewScoreStore(10)
-	scoreSvc := service.NewScoreService(scoreStore, traceStore)
+
+	scoreSvc := service.NewScoreService(traceStore)
 
 	// Save trace
 	trace := &domain.Trace{ID: "trc_eval_1", Name: "Code generation turn"}
@@ -59,4 +59,3 @@ func TestScoreService_RecordAndLinkToTrace(t *testing.T) {
 		t.Errorf("expected ErrInvalidScore for empty traceId")
 	}
 }
-

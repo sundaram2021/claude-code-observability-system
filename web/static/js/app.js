@@ -166,6 +166,13 @@ const App = {
     if (document.hidden) { this.dirty = true; return; }
     if (type === 'RESET') return this.refreshAll();
     if (type === 'METRICS' && this.tab !== 'tab-analytics') return;
+    if (data.affectedId) {
+      const id = data.affectedId;
+      State.sessions = data.retained
+        ? State.sessions.map(s => s.id === id ? data.retained : s)
+        : State.sessions.filter(s => s.id !== id);
+      if (id === SessionsView.id) this.reloadSelected = true;
+    }
     if (data.session) {
       const s = data.session;
       State.sessions = [s, ...State.sessions.filter(x => x.id !== s.id)].slice(0,this.limit);
@@ -187,8 +194,7 @@ const App = {
     $('empty').hidden = !empty;
     SessionsView.list();
     if (empty) {
-      SessionsView.id = '';
-      SessionsView.data = null;
+      SessionsView.clearDetail();
       $('budget').disabled = false;
       SessionsView.request++;
       Replay.pause();

@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/claude-code/observability/internal/domain"
+	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
 )
 
@@ -26,6 +28,10 @@ func (h *ScoreHandler) CreateScore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.scoreService.RecordScore(&score); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			WriteError(w, http.StatusNotFound, "trace not found")
+			return
+		}
 		WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -70,4 +76,3 @@ func (h *ScoreHandler) GetTraceScores(w http.ResponseWriter, r *http.Request) {
 
 	WriteSuccess(w, http.StatusOK, scores, len(scores))
 }
-

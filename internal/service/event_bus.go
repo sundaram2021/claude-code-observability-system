@@ -17,11 +17,13 @@ const (
 
 // RealtimeEvent carries event data to subscribed SSE clients.
 type RealtimeEvent struct {
-	Session *domain.SessionSummary `json:"session,omitempty"`
-	Type    EventType              `json:"type"`
-	Trace   *domain.Trace          `json:"trace,omitempty"`
-	Span    *domain.Span           `json:"span,omitempty"`
-	Message string                 `json:"message,omitempty"`
+	AffectedID string                 `json:"affectedId,omitempty"`
+	Retained   *domain.SessionSummary `json:"retained,omitempty"`
+	Session    *domain.SessionSummary `json:"session,omitempty"`
+	Type       EventType              `json:"type"`
+	Trace      *domain.Trace          `json:"trace,omitempty"`
+	Span       *domain.Span           `json:"span,omitempty"`
+	Message    string                 `json:"message,omitempty"`
 }
 
 // EventBus provides lightweight, non-blocking broadcast pub/sub.

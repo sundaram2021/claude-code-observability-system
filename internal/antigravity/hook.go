@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -51,10 +52,18 @@ func (e Event) Valid() bool {
 	return false
 }
 
-// Workspace hooks are shared between Google products. Restrict collection to
-// the IDE data directory, using the path as a marker only.
-func idePath(path string) bool {
-	return strings.Contains(strings.ToLower(strings.ReplaceAll(path, "\\", "/")), "/antigravity-ide/brain/")
+// Newer IDE builds use the same brain directory as the standalone app.
+// For that layout require the IDE host and the current hook conversation.
+// Never read either file or forward path or environment values.
+func idePath(path, conversation string) bool {
+	path = strings.ToLower(strings.ReplaceAll(path, "\\", "/"))
+	if strings.Contains(path, "/antigravity-ide/brain/") {
+		return true
+	}
+	host := strings.TrimSpace(os.Getenv("ANTIGRAVITY_VSCODE_HOST"))
+	return strings.Contains(path, "/antigravity/brain/") &&
+		host != "" && host != "0" && !strings.EqualFold(host, "false") &&
+		conversation != "" && os.Getenv("ANTIGRAVITY_CONVERSATION_ID") == conversation
 }
 
 func parse(r io.Reader, capture bool) (Event, error) {
@@ -72,7 +81,7 @@ func parse(r io.Reader, capture bool) (Event, error) {
 	if err := json.NewDecoder(io.LimitReader(r, 8<<20)).Decode(&in); err != nil {
 		return Event{}, err
 	}
-	if !idePath(in.TranscriptPath) && !idePath(in.ArtifactDirectoryPath) {
+	if !idePath(in.TranscriptPath, in.ConversationID) && !idePath(in.ArtifactDirectoryPath, in.ConversationID) {
 		return Event{}, nil
 	}
 	e := Event{

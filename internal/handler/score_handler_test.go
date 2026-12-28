@@ -14,9 +14,9 @@ import (
 
 func TestScoreHandler_AndExport(t *testing.T) {
 	traceStore := repository.NewMemoryStore(10, 10)
-	scoreStore := repository.NewScoreStore(10)
+
 	traceSvc := service.NewTraceService(traceStore, nil)
-	scoreSvc := service.NewScoreService(scoreStore, traceStore)
+	scoreSvc := service.NewScoreService(traceStore)
 
 	scoreH := handler.NewScoreHandler(scoreSvc)
 	exportH := handler.NewExportHandler(traceSvc)

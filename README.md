@@ -70,10 +70,10 @@ Enable [native workspace hooks](https://antigravity.google/docs/hooks/?tab=ide) 
 
 On Windows, run `.\bin\server.exe antigravity install "C:\work\my-project"` after starting the server. Use the Windows binary for a Windows IDE, including when you also use WSL.
 
-Reopen the project. In the IDE agent side panel, check **… → Customizations → Hooks** for `agent-observability-ide`. Send a message that uses a tool, then open **Sessions** in the dashboard. You can replay model calls, tools, failures and subagents. Timing uses hook arrival times. The hooks omit token counts and cost, so budget alerts are unavailable for these sessions.
+Reopen the project in Antigravity IDE. Ask the agent to read a file, then open **Sessions** in the dashboard. You can replay model calls, tools, failures and subagents. Timing uses hook arrival times. The hooks omit token counts and cost, so budget alerts are unavailable for these sessions.
 
 - The installer adds one entry to `.agents/hooks.json`. It contains an absolute executable path and port. Keep that entry local. To remove it, run `"$SERVER" antigravity uninstall "/path/to/project"` with the same binary and port, then reopen the project.
-- The hook checks for the IDE data directory in the supplied paths. It skips events without an IDE marker and never opens transcripts or artifacts. No file scanning, extension or additional background service is needed.
+- The hook accepts the IDE-specific directory on macOS, Linux and Windows. Some IDE builds use the same `antigravity/brain` directory as the app. For that layout the hook requires the IDE's `ANTIGRAVITY_VSCODE_HOST` and a matching `ANTIGRAVITY_CONVERSATION_ID`. It skips ambiguous events. If a session is missing, check that the workspace hook is active in the IDE and that its port matches the collector. Leave the host variables to the IDE. The hook never opens transcripts or artifacts.
 - The hook returns an empty response and leaves tool decisions to the IDE. Events are skipped if the collector is offline. To include prompts and tool data, set `OBS_CAPTURE_CONTENT=1` in the launch environments of **both** the IDE and the collector. Each captured field is capped at 8 KiB.
 
 <details>
@@ -94,6 +94,8 @@ Reopen the project. In the IDE agent side panel, check **… → Customizations 
 
 The collector uses reported costs where available and estimates missing amounts only for [recognized model families](internal/domain/pricing.go). Unpriced tokens are excluded from known spend. Compare estimates with provider billing when making spending decisions.
 
+Context use is available only when the exporter supplies a context window limit for a request. Traces show the highest recorded percentage in the turn. Analytics averages the individual requests with known limits.
+
 ### Optional AI diagnosis
 
 With Ollama running locally and a model already installed, start the collector with `OBS_LOCAL_MODEL` set to that model's name. Restart any previous collector first. Click **Ask local AI** to send a bounded sample of numerical evidence, model and tool names to `127.0.0.1:11434`. One request runs at a time. The collector requests model unloading after the response. Model memory is additional to collector memory.
@@ -112,7 +114,7 @@ The normal diagnosis panel works with no model. The Claude Code skill can also d
 
 Metadata includes technical IDs, projects, tool names, models, timing, exit codes and usage. Manually entered scores and comments are retained. Turning content capture off hides content on the next start but does not erase previously stored data. Check exports before sharing. Removing the plugin does not automatically remove settings or history.
 
-To import an old snapshot into a running server, use `"$SERVER" import < ~/.claude/observability_traces.json`. The original file stays untouched. The current capture policy and retention limit apply. Clear history operates on the active store only.
+To import an old snapshot into a running server, use `"$SERVER" import < ~/.claude/observability_traces.json`. The original file stays untouched. The current capture policy and retention limit apply. Ratings and their comments are imported as evaluations even in metadata-only mode. They expire with the trace. Clear history operates on the active store only.
 
 ## How it works
 
@@ -153,5 +155,7 @@ go build -trimpath -ldflags="-s -w" -o ./server ./cmd/server
 ```
 
 The dashboard is embedded at build time. Run [scripts/build.sh](scripts/build.sh) to refresh all bundled targets after changing Go or web sources. The SQLite driver builds without cgo. There is no separate database service or frontend build.
+
+Use Go 1.24.6 to reproduce the bundled binaries. With Node.js and Python 3.10+ installed, run `python scripts/smoke.py bin/server-linux-amd64`, substituting the binary for your OS and architecture. This test uses temporary settings and databases. It runs the Claude lifecycle script, installed IDE hook commands and both stream adapters with synthetic events. CI checks native packages on Linux and macOS (x64 and ARM64) and Windows (x64). Live model sessions require separate client logins.
 
 Maintained by [Sundaram Kumar Jha](https://github.com/sundaram2021).

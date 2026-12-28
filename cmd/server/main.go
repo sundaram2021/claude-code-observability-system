@@ -14,7 +14,6 @@ import (
 	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/cli"
 	"github.com/claude-code/observability/internal/config"
-	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
@@ -34,14 +33,6 @@ func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Serve
 	if err != nil {
 		log.Fatalf("open observability database: %v", err)
 	}
-	scoreStore := repository.NewScoreStore(cfg.MaxTraces)
-	saved, _, _ := store.ListTraces(domain.TraceFilter{})
-	for i := len(saved) - 1; i >= 0; i-- {
-		for _, score := range saved[i].Scores {
-			_ = scoreStore.SaveScore(score)
-		}
-	}
-
 	eventBus := service.NewEventBus()
 	traceSvc := service.NewTraceService(store, eventBus)
 	if !cfg.Capture {
@@ -49,7 +40,7 @@ func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Serve
 	}
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
-	scoreSvc := service.NewScoreService(scoreStore, store)
+	scoreSvc := service.NewScoreService(store)
 
 	runner := agent.NewRunner(traceSvc, cfg.AnthropicAPIKey, cfg.DefaultModel)
 

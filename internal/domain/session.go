@@ -66,7 +66,11 @@ func (s *Session) UpdateTotals(t *Trace) {
 		s.UpdatedAt = t.EndTime
 		s.Project = t.Project
 	}
-	if t.Status == StatusError {
+	// Active work takes priority, even if a previous turn failed. Rebuilding
+	// the session after completion recomputes the status from retained turns.
+	if t.Status == StatusRunning {
+		s.Status = StatusRunning
+	} else if t.Status == StatusError && s.Status != StatusRunning {
 		s.Status = StatusError
 	}
 }

@@ -60,6 +60,15 @@ func calculateTotals(t *domain.Trace) {
 			toolCount++
 			toolDur += span.DurationMs
 		} else if span.Kind == domain.SpanKindGeneration {
+			// A turn can contain multiple requests, each with its own limit.
+			// Show the highest observed saturation, never their sum.
+			u := &span.Tokens
+			u.UpdateContext()
+			if u.ContextSaturationPct > usage.ContextSaturationPct {
+				usage.ContextTokens = u.ContextTokens
+				usage.ContextWindowLimit = u.ContextWindowLimit
+				usage.ContextSaturationPct = u.ContextSaturationPct
+			}
 			genCount++
 			genDur += span.DurationMs
 			if span.TTFTMs > 0 {
@@ -81,12 +90,6 @@ func calculateTotals(t *domain.Trace) {
 		} else if span.Tool != nil && failedTools[span.Tool.Name] && span.Status == domain.StatusSuccess {
 			selfCorrected = true
 		}
-	}
-
-	usage.ContextTokens = usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens
-	usage.ContextWindowLimit = 200000
-	if usage.ContextTokens > 0 {
-		usage.ContextSaturationPct = (float64(usage.ContextTokens) / 200000.0) * 100.0
 	}
 
 	t.TotalCost = totalCost

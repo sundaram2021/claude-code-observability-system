@@ -5,6 +5,7 @@ package stream
 import (
 	"encoding/json"
 	"time"
+	"unicode/utf8"
 
 	"github.com/claude-code/observability/internal/domain"
 )
@@ -28,6 +29,7 @@ type event struct {
 	Usage                 usage
 	Item                  struct {
 		ID, Type, Command, Text, Status, Tool string
+		Arguments, Result, Error              json.RawMessage
 		Output                                string   `json:"aggregated_output"`
 		Exit                                  int      `json:"exit_code"`
 		Receivers                             []string `json:"receiver_thread_ids"`
@@ -80,7 +82,20 @@ func first(options ...string) string {
 	}
 	return ""
 }
-func clip(s string) string { return s[:min(len(s), 8192)] }
+func clip(s string) string {
+	n := min(len(s), 8192)
+	for n > 0 && n < len(s) && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+func payload(raw json.RawMessage) string {
+	if string(raw) == "null" {
+		return ""
+	}
+	return string(raw)
+}
 func (d *decoder) tool(p *domain.Span, c call, out string, exit int, failed bool) {
 	p.Kind = domain.SpanKindTool
 	p.Name = first(c.name, "tool")

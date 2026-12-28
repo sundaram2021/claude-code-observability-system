@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+// UpdateContext applies only to an individual generation, not a sum of requests.
+func (u *TokenUsage) UpdateContext() {
+	u.ContextTokens = u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+	u.ContextSaturationPct = 0
+	if u.ContextWindowLimit > 0 && u.ContextTokens > 0 {
+		u.ContextSaturationPct = 100 * float64(u.ContextTokens) / float64(u.ContextWindowLimit)
+	}
+}
+
 // IsRoot returns true if the span has no parent.
 func (s *Span) IsRoot() bool {
 	return s.ParentID == ""

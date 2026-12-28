@@ -38,9 +38,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			if cfg.IngestHandler != nil {
 				cfg.IngestHandler.metrics.reset()
 			}
-			if cfg.ScoreHandler != nil {
-				cfg.ScoreHandler.scoreService.Clear()
-			}
 			cfg.TraceHandler.ClearTraces(w, r)
 		})
 	}

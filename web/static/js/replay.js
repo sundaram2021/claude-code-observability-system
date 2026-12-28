@@ -108,7 +108,7 @@ const Replay = {
       const offset = row.getBoundingClientRect().top - flow.getBoundingClientRect().top;
       if (offset < 0 || offset + row.offsetHeight > flow.clientHeight) flow.scrollTop += offset - flow.clientHeight/2;
     }
-    const text = [p.errorMsg,p.tool?.input,p.tool?.output].filter(Boolean).join('\n');
+    const text = [p.message,p.errorMsg,p.tool?.input,p.tool?.output].filter(Boolean).join('\n');
     $('step-detail').innerHTML = `<strong>${esc(p.name || p.kind)}</strong>
       <span>${esc(p.status)} · ${formatDuration(p.durationMs)}${p.usageUnavailable ? '' : ' · '+formatTokens(p.tokens?.totalTokens)+' tokens'}${p.tool?.exitCode ? ` · Exit ${p.tool.exitCode}` : ''}</span>
       ${text ? `<pre>${esc(text)}</pre>` : ''}`;

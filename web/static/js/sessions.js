@@ -53,21 +53,32 @@ const SessionsView = {
     };
     $('compare').disabled = State.sessions.length < 2 || !this.data;
   },
+  clearDetail() {
+    this.id = '';
+    this.data = null;
+    this.compareRequest++;
+    $('comparison').close();
+    Replay.pause();
+    Replay.load([], true);
+    for (const id of ['summary','identity','project','diagnosis','spending','answer','difference']) $(id).textContent = '';
+    $('open-traces').disabled = $('diagnose').disabled = $('compare').disabled = true;
+    $('budget').disabled = false;
+    $('alert').hidden = true;
+  },
   async select(id) {
     if (!id) return;
     const seq = ++this.request;
     const changed = this.data?.session.id !== id;
-    this.id = id;
     if (changed) {
-      Replay.pause();
-      $('answer').textContent = '';
-      $('diagnose').disabled = false;
+      this.clearDetail();
+      this.id = id;
       this.list();
     }
     try {
       const data = await this.detail(id);
       if (seq !== this.request) return;
       this.data = data;
+      $('open-traces').disabled = $('diagnose').disabled = false;
       const {session:s,traces,diagnosis:d} = data;
       $('compare').disabled = State.sessions.length < 2;
       $('identity').textContent = s.id;
@@ -87,7 +98,12 @@ const SessionsView = {
       };
       this.budget(s);
       Replay.load(traces,changed);
-    } catch(err) { if (seq===this.request) App.error(err); }
+    } catch(err) {
+      if (seq !== this.request) return;
+      this.clearDetail();
+      this.list();
+      App.error(err);
+    }
   },
   budget(s) {
     $('budget').disabled = !!s.usageUnavailable;

@@ -44,6 +44,7 @@ func TestForwardMetadataOnly(t *testing.T) {
 	}
 }
 func TestIDEOnlyAndCapture(t *testing.T) {
+	t.Setenv("ANTIGRAVITY_VSCODE_HOST", "")
 	for _, surface := range []string{"antigravity-cli", "antigravity", "unrelated"} {
 		e, err := parse(strings.NewReader(strings.ReplaceAll(sample, "antigravity-ide", surface)), true)
 		if err != nil || e.Kind != "" {
@@ -70,5 +71,27 @@ func TestIDEOnlyAndCapture(t *testing.T) {
 		if _, err := parse(strings.NewReader(raw), false); err == nil {
 			t.Error("expected invalid event")
 		}
+	}
+}
+
+func TestSharedBrainRequiresMatchingIDEHost(t *testing.T) {
+	for _, dir := range []string{`C:\Users\test\.gemini\antigravity\brain\sub-1`, "/Users/test/.gemini/antigravity/brain/sub-1", "/home/test/.gemini/antigravity/brain/sub-1"} {
+		for _, tc := range []struct {
+			host, id string
+			want     bool
+		}{
+			{"", "sub-1", false}, {"1", "other", false}, {"false", "sub-1", false}, {"1", "sub-1", true},
+		} {
+			t.Setenv("ANTIGRAVITY_VSCODE_HOST", tc.host)
+			t.Setenv("ANTIGRAVITY_CONVERSATION_ID", tc.id)
+			raw, _ := json.Marshal(map[string]string{"hookEventName": "SessionStart", "conversationId": "sub-1", "artifactDirectoryPath": dir})
+			e, err := parse(strings.NewReader(string(raw)), false)
+			if err != nil || (e.Kind == "SessionStart") != tc.want {
+				t.Fatalf("%s %+v: %+v %v", dir, tc, e, err)
+			}
+		}
+	}
+	if idePath("/tmp/antigravity-cli/brain/sub-1", "sub-1") {
+		t.Fatal("accepted CLI marker")
 	}
 }

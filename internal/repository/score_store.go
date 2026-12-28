@@ -1,94 +1,64 @@
 package repository
 
 import (
-	"sync"
+	"encoding/json"
+	"slices"
 
 	"github.com/claude-code/observability/internal/domain"
 )
 
-// ScoreStore provides thread-safe in-memory storage for evaluation scores.
-type ScoreStore struct {
-	mu           sync.RWMutex
-	scores       map[string]*domain.Score
-	traceIndices map[string][]string
-	scoreOrder   []string
-	maxScores    int
-}
-
-// NewScoreStore initializes an in-memory score repository with capacity bounds.
-func NewScoreStore(maxScores int) *ScoreStore {
-	if maxScores <= 0 {
-		maxScores = 5000
-	}
-	return &ScoreStore{
-		scores:       make(map[string]*domain.Score, maxScores),
-		traceIndices: make(map[string][]string, maxScores),
-		scoreOrder:   make([]string, 0, maxScores),
-		maxScores:    maxScores,
-	}
-}
-
-// SaveScore stores a new evaluation score and indexes it by trace.
-func (s *ScoreStore) SaveScore(score *domain.Score) error {
-	if score == nil || score.ID == "" || score.TraceID == "" {
+// Scores belong to retained turns. Update the SQLite row in place so adding
+// a rating never changes the turn's ingestion order or extends its lifetime.
+func (s *MemoryStore) SaveScore(score *domain.Score) error {
+	if score == nil || score.ID == "" || score.TraceID == "" || score.Name == "" {
 		return ErrInvalid
 	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	if _, exists := s.scores[score.ID]; !exists {
-		if len(s.scoreOrder) >= s.maxScores {
-			oldest := s.scoreOrder[0]
-			s.scoreOrder = s.scoreOrder[1:]
-			delete(s.scores, oldest)
-		}
-		s.scoreOrder = append(s.scoreOrder, score.ID)
+	e := s.traceIndex[score.TraceID]
+	if e == nil {
+		return ErrNotFound
 	}
-
-	s.scores[score.ID] = score
-	s.traceIndices[score.TraceID] = append(s.traceIndices[score.TraceID], score.ID)
-
+	t := *e.Value.(*domain.Trace)
+	sc := *score
+	t.Scores = slices.Clone(t.Scores)
+	i := slices.IndexFunc(t.Scores, func(v *domain.Score) bool { return v != nil && v.ID == sc.ID })
+	if i < 0 {
+		t.Scores = append(t.Scores, &sc)
+	} else {
+		t.Scores[i] = &sc
+	}
+	if s.db != nil {
+		b, err := json.Marshal(&t)
+		if err != nil {
+			return err
+		}
+		if _, err = s.db.Exec("UPDATE turns SET payload = ? WHERE id = ?", b, t.ID); err != nil {
+			return err
+		}
+	}
+	e.Value = &t
+	if t.SessionID != "" {
+		s.members[t.SessionID][t.ID] = &t
+	}
 	return nil
 }
 
-// GetScores retrieves all scores recorded for a given trace.
-func (s *ScoreStore) GetScores(traceID string) ([]*domain.Score, error) {
+func (s *MemoryStore) GetScores(id string) ([]*domain.Score, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	ids, exists := s.traceIndices[traceID]
-	if !exists || len(ids) == 0 {
-		return []*domain.Score{}, nil
+	if e := s.traceIndex[id]; e != nil {
+		return append([]*domain.Score{}, e.Value.(*domain.Trace).Scores...), nil
 	}
-
-	result := make([]*domain.Score, 0, len(ids))
-	for _, id := range ids {
-		if score, ok := s.scores[id]; ok {
-			result = append(result, score)
-		}
-	}
-	return result, nil
+	return []*domain.Score{}, nil
 }
 
-// ListAllScores returns all recorded evaluation scores.
-func (s *ScoreStore) ListAllScores() ([]*domain.Score, error) {
+func (s *MemoryStore) ListAllScores() ([]*domain.Score, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	result := make([]*domain.Score, 0, len(s.scores))
-	for _, id := range s.scoreOrder {
-		if score, exists := s.scores[id]; exists {
-			result = append(result, score)
-		}
+	scores := []*domain.Score{}
+	for e := s.order.Back(); e != nil; e = e.Prev() {
+		scores = append(scores, e.Value.(*domain.Trace).Scores...)
 	}
-	return result, nil
-}
-
-func (s *ScoreStore) Clear() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	clear(s.scores)
-	clear(s.traceIndices)
-	s.scoreOrder = nil
+	return scores, nil
 }

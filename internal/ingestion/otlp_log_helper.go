@@ -47,11 +47,7 @@ func computeGenVelocity(durMs int, ttftMs float64, outTokens int) float64 {
 func enrichContextTokens(u *domain.TokenUsage, attrs map[string]string) {
 	u.CacheCreation5mTokens, _ = strconv.Atoi(attrs["cache_creation_5m_tokens"])
 	u.CacheCreation1hTokens, _ = strconv.Atoi(attrs["cache_creation_1h_tokens"])
-	u.ContextTokens = u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
-	u.ContextWindowLimit = 200000
-	if u.ContextTokens > 0 {
-		u.ContextSaturationPct = (float64(u.ContextTokens) / 200000.0) * 100.0
-	}
+	u.UpdateContext()
 }
 
 // extractPromptFromAttrs extracts user prompt from known metadata keys.
@@ -173,6 +169,10 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 	var tool *domain.ToolCall
 	if kind == domain.SpanKindTool {
 		tool = buildToolCall(attrs)
+		if tool != nil && (tool.IsError || status == domain.StatusError) {
+			tool.IsError = true
+			status = domain.StatusError
+		}
 	}
 	return &domain.Span{
 		ID: spanID, TraceID: traceID, SessionID: sessID, Name: spanName,

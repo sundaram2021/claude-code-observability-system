@@ -169,6 +169,7 @@ func flattenAttributes(attrs []OTLPAttribute) map[string]string {
 
 func extractOTLPUsage(attrs map[string]string) domain.TokenUsage {
 	return domain.TokenUsage{
+		ContextWindowLimit:       parseNum(attrs, "context_window_limit", "context_window_size", "context_window", "gen_ai.request.context_window"),
 		InputTokens:              parseNum(attrs, "gen_ai.usage.input_tokens", "llm.token_count.prompt", "input_tokens"),
 		OutputTokens:             parseNum(attrs, "gen_ai.usage.output_tokens", "llm.token_count.completion", "output_tokens"),
 		CacheReadInputTokens:     parseNum(attrs, "gen_ai.usage.cache_read_input_tokens", "anthropic.cache_read_tokens", "cache_read_tokens"),
