@@ -189,6 +189,7 @@ const App = {
     if (empty) {
       SessionsView.id = '';
       SessionsView.data = null;
+      $('budget').disabled = false;
       SessionsView.request++;
       Replay.pause();
       $('alert').hidden = true;

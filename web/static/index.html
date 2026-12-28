@@ -48,8 +48,8 @@
           <circle cx="7" cy="23" r="6"/><circle cx="88" cy="7" r="6"/><circle cx="88" cy="39" r="6"/>
         </svg>
         <h2>Inspect your first session</h2>
-        <p>Connect a CLI or explore a simulated run.</p>
-        <button class="btn btn-primary" id="connect">Connect a CLI</button>
+        <p>Connect an agent or explore a simulated run.</p>
+        <button class="btn btn-primary" id="connect">Connect an agent</button>
         <button class="btn btn-secondary" id="demo">Explore demo</button>
       </section>
       <div class="studio" id="studio" hidden>
@@ -148,10 +148,13 @@
         <p>Restart Claude Code after the first launch to load local telemetry settings.</p>
         <h3>Command line streams</h3>
         <pre class="code-block">codex exec --json "Review my diff" | server stream codex
-opencode run --format json "Review my diff" | server stream opencode
-gemini -p "Review my diff" --output-format stream-json | server stream gemini</pre>
+opencode run --format json "Review my diff" | server stream opencode</pre>
+        <h3>Antigravity IDE</h3>
+        <pre class="code-block">server antigravity install "/path/to/project"</pre>
+        <p>Reopen the project and check <strong>… → Customizations → Hooks</strong> in the agent side panel. Start a conversation to see model calls, tools and subagents. Token counts and cost are unavailable.</p>
+        <p>Keep the machine-specific entry in <code>.agents/hooks.json</code> local. To remove it, run <code>server antigravity uninstall "/path/to/project"</code> with the same binary and port.</p>
         <h3>Control what you record</h3>
-        <p>Prompt, response and tool content are off by default. Set <code>OBS_CAPTURE_CONTENT=1</code> before starting the collector and Claude Code to opt in. IDs, project, tool names, metrics and your manual scores remain visible.</p>
+        <p>Prompt, response and tool content are off by default. Set <code>OBS_CAPTURE_CONTENT=1</code> before starting the collector and the recording client to opt in. IDs, project, tool names, metrics and your manual scores remain visible.</p>
         <h3>Local diagnosis</h3>
         <p>Run Ollama locally and set <code>OBS_LOCAL_MODEL</code> to an installed model before startup. Only the Ask local AI button invokes it. You can also ask Claude Code to diagnose a session with the observability skill.</p>
       </div>

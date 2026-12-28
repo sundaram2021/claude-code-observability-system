@@ -73,6 +73,7 @@ type Span struct {
 
 // Trace represents an entire distributed trace or Claude Code turn.
 type Trace struct {
+	UsageUnavailable     bool              `json:"usageUnavailable,omitempty"`
 	ID                   string            `json:"id"`
 	SessionID            string            `json:"sessionId,omitempty"`
 	Project              string            `json:"project,omitempty"`

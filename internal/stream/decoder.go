@@ -17,7 +17,7 @@ func (d *decoder) decode(e event) *domain.Trace {
 	if e.Model != "" {
 		d.model = e.Model
 	}
-	if id := first(e.Thread, e.Session, e.SessionID, e.Part.SessionID); id != "" {
+	if id := first(e.Thread, e.SessionID, e.Part.SessionID); id != "" {
 		d.session = id
 	}
 	if e.Type == "turn.started" {
@@ -104,43 +104,6 @@ func (d *decoder) decode(e event) *domain.Trace {
 			p.Name = "Response"
 			if d.capture {
 				t.UserOutput = clip(part.Text)
-			}
-		default:
-			return nil
-		}
-	case "gemini":
-		switch e.Type {
-		case "message":
-			if e.Role != "user" {
-				return nil
-			}
-			p.Name = "Prompt"
-			if d.capture {
-				t.UserPrompt = clip(e.Content)
-			}
-		case "tool_use":
-			d.calls[e.ToolID] = call{at, e.ToolName, string(e.Parameters)}
-			return nil
-		case "tool_result":
-			c := d.calls[e.ToolID]
-			delete(d.calls, e.ToolID)
-			d.tool(p, c, e.Output, 0, e.Status == "error")
-		case "result":
-			if e.Status == "error" {
-				p.Status = domain.StatusError
-			}
-			p.Kind = domain.SpanKindGeneration
-			p.Model = d.model
-			p.Tokens = e.Stats.tokens()
-			if len(e.Stats.Models) > 0 {
-				t.Spans = t.Spans[:1]
-				for name, u := range e.Stats.Models {
-					part := *p
-					part.Model = name
-					part.ID += "-" + name
-					part.Tokens = u.tokens()
-					t.Spans = append(t.Spans, &part)
-				}
 			}
 		default:
 			return nil

@@ -37,7 +37,7 @@ func calculateTotals(t *domain.Trace) {
 	var usage domain.TokenUsage
 	var toolDur, genDur, sumTTFT, sumVel float64
 	var toolCount, genCount int
-	hasError, selfCorrected := false, false
+	hasError, selfCorrected, running := false, false, false
 	var savings float64
 	failedTools := map[string]bool{}
 
@@ -70,6 +70,9 @@ func calculateTotals(t *domain.Trace) {
 			}
 		}
 
+		if span.IsRoot() && span.Status == domain.StatusRunning {
+			running = true
+		}
 		if span.Status == domain.StatusError {
 			hasError = true
 			if span.Tool != nil {
@@ -108,7 +111,9 @@ func calculateTotals(t *domain.Trace) {
 
 	if hasError {
 		t.Status = domain.StatusError
-	} else if t.Status == "" {
+	} else if running && t.Status != domain.StatusError {
+		t.Status = domain.StatusRunning
+	} else if t.Status == "" || t.Status == domain.StatusRunning {
 		t.Status = domain.StatusSuccess
 	}
 }

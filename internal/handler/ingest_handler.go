@@ -2,7 +2,9 @@ package handler
 
 import (
 	"net/http"
+	"time"
 
+	"github.com/claude-code/observability/internal/antigravity"
 	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/ingestion"
 	"github.com/claude-code/observability/internal/service"
@@ -120,4 +122,18 @@ func (h *IngestHandler) GetTelemetryLegacy(w http.ResponseWriter, r *http.Reques
 		"spans": spans,
 		"logs":  []any{},
 	})
+}
+
+func (h *IngestHandler) IngestAntigravity(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 192<<10)
+	var e antigravity.Event
+	if err := ReadJSON(r, &e); err != nil || !e.Valid() {
+		WriteError(w, 400, "invalid Antigravity IDE event")
+		return
+	}
+	if err := h.traceService.IngestIDE(e, time.Now()); err != nil {
+		WriteError(w, 500, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

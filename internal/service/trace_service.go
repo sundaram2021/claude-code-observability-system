@@ -48,6 +48,10 @@ func (s *TraceService) IngestTrace(t *domain.Trace) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.ingestLocked(t)
+}
+
+func (s *TraceService) ingestLocked(t *domain.Trace) error {
 	t.RootSpan = nil
 	for _, p := range t.Spans {
 		if p == nil {

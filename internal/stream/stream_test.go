@@ -19,10 +19,6 @@ func TestStreams(t *testing.T) {
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"i","type":"command_execution","command":"secret","exit_code":1}}
 {"type":"turn.completed","usage":{"input_tokens":120,"output_tokens":50,"cached_input_tokens":80}}`, 170, 0},
-		{"gemini", `{"type":"init","session_id":"a","model":"auto"}
-{"type":"tool_use","tool_id":"t","tool_name":"read","parameters":{"text":"secret"}}
-{"type":"tool_result","tool_id":"t","status":"error"}
-{"type":"result","stats":{"input_tokens":100,"output_tokens":55,"cached":50,"models":{"gemini":{"input_tokens":100,"output_tokens":55,"cached":50}}}}`, 155, 0},
 		{"opencode", `{"type":"step_start","sessionID":"a"}
 {"type":"tool_use","part":{"id":"i","tool":"edit","state":{"status":"error","error":"secret"}}}
 {"type":"step_finish","part":{"id":"j","cost":0.42,"tokens":{"input":20,"output":10,"cache":{"read":15,"write":5}}}}`, 50, .42},
@@ -53,8 +49,14 @@ func TestStreams(t *testing.T) {
 }
 func TestInvalidStream(t *testing.T) {
 	for _, input := range []string{"", "junk", `{"type":"unknown"}`} {
-		if err := Read(strings.NewReader(input), "gemini", "", "", false, nil); err == nil {
+		if err := Read(strings.NewReader(input), "codex", "", "", false, nil); err == nil {
 			t.Error("expected invalid input")
 		}
+	}
+}
+
+func TestOnlySupportedCLIStreams(t *testing.T) {
+	if err := Read(strings.NewReader(`{"type":"turn.completed"}`), "antigravity", "", "", false, nil); err == nil {
+		t.Fatal("IDE events must go through workspace hooks")
 	}
 }

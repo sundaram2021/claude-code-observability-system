@@ -4,36 +4,29 @@ package stream
 
 import (
 	"encoding/json"
-	"github.com/claude-code/observability/internal/domain"
 	"time"
+
+	"github.com/claude-code/observability/internal/domain"
 )
 
 type usage struct {
-	Input       int              `json:"input_tokens"`
-	Output      int              `json:"output_tokens"`
-	Cached      int              `json:"cached_input_tokens"`
-	Written     int              `json:"cache_write_input_tokens"`
-	GeminiCache int              `json:"cached"`
-	Duration    int              `json:"duration_ms"`
-	Models      map[string]usage `json:"models"`
+	Input   int `json:"input_tokens"`
+	Output  int `json:"output_tokens"`
+	Cached  int `json:"cached_input_tokens"`
+	Written int `json:"cache_write_input_tokens"`
 }
 
 func (u usage) tokens() domain.TokenUsage {
-	read := max(u.Cached, u.GeminiCache)
-	return domain.TokenUsage{InputTokens: max(0, u.Input-read-u.Written), OutputTokens: u.Output, CacheReadInputTokens: read, CacheCreationInputTokens: u.Written}
+	return domain.TokenUsage{InputTokens: max(0, u.Input-u.Cached-u.Written), OutputTokens: u.Output, CacheReadInputTokens: u.Cached, CacheCreationInputTokens: u.Written}
 }
 
 type event struct {
-	Type, Model, Status, Content, Role, Output, Severity string
-	Timestamp                                            json.RawMessage
-	SessionID                                            string
-	Thread                                               string `json:"thread_id"`
-	Session                                              string `json:"session_id"`
-	ToolName                                             string `json:"tool_name"`
-	ToolID                                               string `json:"tool_id"`
-	Parameters                                           json.RawMessage
-	Usage, Stats                                         usage
-	Item                                                 struct {
+	Type, Model, Severity string
+	Timestamp             json.RawMessage
+	SessionID             string
+	Thread                string `json:"thread_id"`
+	Usage                 usage
+	Item                  struct {
 		ID, Type, Command, Text, Status, Tool string
 		Output                                string   `json:"aggregated_output"`
 		Exit                                  int      `json:"exit_code"`

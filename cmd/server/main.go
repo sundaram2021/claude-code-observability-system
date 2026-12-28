@@ -94,9 +94,14 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "antigravity":
+			if err := antigravityCommand(os.Args[2:], cfg); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "stream":
 			if len(os.Args) != 3 {
-				log.Fatal("usage: server stream codex|opencode|gemini")
+				log.Fatal("usage: server stream codex|opencode")
 			}
 			if err := stream.Pipe(os.Args[2], cfg.Port); err != nil {
 				log.Fatal(err)
@@ -122,7 +127,7 @@ func main() {
 			_ = cli.OpenBrowser(fmt.Sprintf("http://localhost:%d", cfg.Port))
 			return
 		default:
-			log.Fatal("usage: server [start|stop|status|open|stream|import]")
+			log.Fatal("usage: server [start|stop|status|open|stream|antigravity|import]")
 		}
 	}
 

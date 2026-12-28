@@ -77,6 +77,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /v1/logs", cfg.IngestHandler.IngestOTLPLogs)
 		mux.HandleFunc("GET /api/v1/measurements", cfg.IngestHandler.ListMeasurements)
 		mux.HandleFunc("POST /v1/metrics", cfg.IngestHandler.IngestOTLPMetrics)
+		mux.HandleFunc("POST /api/v1/antigravity", cfg.IngestHandler.IngestAntigravity)
 		mux.HandleFunc("POST /api/v1/events", cfg.IngestHandler.IngestClaudeEvent)
 		mux.HandleFunc("POST /api/public/ingestion", cfg.IngestHandler.IngestLangfuse)
 		mux.HandleFunc("GET /api/telemetry", cfg.IngestHandler.GetTelemetryLegacy)

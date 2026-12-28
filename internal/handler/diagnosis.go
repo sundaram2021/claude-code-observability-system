@@ -44,7 +44,8 @@ func (a *LocalAI) Diagnose(h *SessionHandler, w http.ResponseWriter, r *http.Req
 	d := domain.Diagnose(traces)
 	type fact struct {
 		Tool, Model, Status string
-		Exit, Tokens        int
+		Exit                int
+		Tokens              int `json:"Tokens,omitempty"`
 		DurationMs          float64
 	}
 	evidence := make([]fact, 0, 32)

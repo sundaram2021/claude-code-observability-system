@@ -24,6 +24,14 @@ const MetricsView = {
     const ctxToks = metrics.tokens?.contextTokens || (metrics.tokens?.inputTokens || 0) + (metrics.tokens?.cacheReadInputTokens || 0);
     document.getElementById('m-context-toks').textContent = `${formatTokens(ctxToks)} / 200k tokens`;
 
+    if (metrics.missingUsage) {
+      const allMissing = metrics.missingUsage === metrics.totalTraces;
+      document.getElementById('m-savings').textContent = allMissing ? 'No usage reported' : 'Excludes unreported usage';
+      if (allMissing) {
+        for (const id of ['m-cost','m-context','m-roi']) document.getElementById(id).textContent = '—';
+        for (const id of ['m-cache-hit','m-context-toks']) document.getElementById(id).textContent = 'Unavailable';
+      }
+    }
     const healRate = metrics.errorCount > 0 ? `${(metrics.selfCorrectionRate || 0).toFixed(0)}% healed` : '100% resilient';
     document.getElementById('m-resilience').textContent = healRate;
     document.getElementById('m-error-rate').textContent = `${(metrics.errorRate || 0).toFixed(1)}% failure rate (${metrics.errorCount || 0} errs)`;
@@ -66,8 +74,8 @@ const MetricsView = {
       <tr>
         <td><span class="badge badge-model">${escapeHtml(m.model)}</span></td>
         <td>${m.calls.toLocaleString()}</td>
-        <td>${formatTokens(m.totalTokens)}</td>
-        <td class="cost-accent">${m.totalTokens && !m.costUsd ? 'Unpriced' : formatUSD(m.costUsd)}</td>
+        <td>${m.missingUsage === m.calls ? 'Unavailable' : formatTokens(m.totalTokens) + (m.missingUsage ? ' + unknown' : '')}</td>
+        <td class="cost-accent">${m.missingUsage === m.calls ? 'Unavailable' : m.totalTokens && !m.costUsd ? 'Unpriced' : formatUSD(m.costUsd) + (m.missingUsage ? ' + unknown' : '')}</td>
       </tr>
     `
       )

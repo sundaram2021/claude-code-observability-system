@@ -51,15 +51,15 @@ const WaterfallView = {
             ${tags} ${scores} ${mult} ${speed} ${ttft}
           </div>
           <div class="trace-meta">
-            <span>${formatDuration(trace.durationMs)}</span><span class="cost-accent">${formatUSD(trace.totalCost)}</span>
-            <span>${formatTokens(trace.totalTokens?.totalTokens || 0)} toks</span><span>${flatNodes.length} spans</span>
+            <span>${formatDuration(trace.durationMs)}</span>
+            ${trace.usageUnavailable ? '<span>Usage unavailable</span>' : `<span class="cost-accent">${formatUSD(trace.totalCost)}</span><span>${formatTokens(trace.totalTokens?.totalTokens || 0)} toks</span>`}<span>${flatNodes.length} spans</span>
             <button class="btn btn-secondary btn-score" data-trace-id="${escapeHtml(trace.id)}" style="padding:2px 8px;font-size:11px">+ Score</button>
             <span>${timeAgo(trace.startTime)}</span>
           </div>
         </div>
         ${ioHtml}
         <div class="trace-sub-bar">
-          <div style="display:flex;align-items:center;gap:14px">${this.renderTokenBar(trace.totalTokens)}${this.renderContextGauge(trace.contextSaturationPct || 0)}</div>
+          <div style="display:flex;align-items:center;gap:14px">${this.renderTokenBar(trace.totalTokens)}${trace.usageUnavailable ? '' : this.renderContextGauge(trace.contextSaturationPct || 0)}</div>
           <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted)">Session: ${escapeHtml((trace.sessionId || trace.id).slice(0, 12))}...</div>
         </div>
         <div class="trace-body">${flatNodes.map((n) => this.renderTreeNode(n, trace, maxDur)).join('')}</div>
@@ -185,8 +185,8 @@ const WaterfallView = {
     document.getElementById('modal-body').innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
         <div><strong>Kind:</strong> ${escapeHtml(span.kind)}</div><div><strong>Status:</strong> <span class="badge ${span.status === 'ERROR' ? 'badge-error' : 'badge-success'}">${escapeHtml(span.status)}</span></div>
-        <div><strong>Duration:</strong> ${formatDuration(span.durationMs)}</div><div><strong>Cost:</strong> ${formatUSD(span.costUsd)}</div>
-        <div><strong>Model:</strong> ${escapeHtml(span.model || 'N/A')}</div><div><strong>Tokens:</strong> In: ${span.tokens?.inputTokens || 0}, Out: ${span.tokens?.outputTokens || 0}, Cache: ${span.tokens?.cacheReadInputTokens || 0}</div>${perfInfo}
+        <div><strong>Duration:</strong> ${formatDuration(span.durationMs)}</div><div><strong>Cost:</strong> ${trace.usageUnavailable ? 'Unavailable' : formatUSD(span.costUsd)}</div>
+        <div><strong>Model:</strong> ${escapeHtml(span.model || 'N/A')}</div><div><strong>Tokens:</strong> ${trace.usageUnavailable ? 'Unavailable' : `In: ${span.tokens?.inputTokens || 0}, Out: ${span.tokens?.outputTokens || 0}, Cache: ${span.tokens?.cacheReadInputTokens || 0}`}</div>${perfInfo}
       </div>${toolHtml}<h4>Raw Span Payload</h4><pre class="code-block"><code>${escapeHtml(JSON.stringify(span, null, 2))}</code></pre>`;
     document.getElementById('span-modal').classList.remove('hidden');
   },

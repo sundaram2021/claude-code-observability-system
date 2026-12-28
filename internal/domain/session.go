@@ -6,6 +6,8 @@ import (
 
 // Session represents a Claude Code interactive agent session.
 type Session struct {
+	UsageUnavailable bool `json:"usageUnavailable,omitempty"`
+
 	Unpriced     bool              `json:"unpriced,omitempty"`
 	ID           string            `json:"id"`
 	Project      string            `json:"project"`
@@ -22,6 +24,8 @@ type Session struct {
 
 // SessionSummary provides a compact view for list displays.
 type SessionSummary struct {
+	UsageUnavailable bool `json:"usageUnavailable,omitempty"`
+
 	Unpriced     bool       `json:"unpriced,omitempty"`
 	ID           string     `json:"id"`
 	Project      string     `json:"project"`
@@ -38,6 +42,7 @@ type SessionSummary struct {
 // UpdateTotals recalculates session totals from a new trace.
 func (s *Session) UpdateTotals(t *Trace) {
 	s.TotalTurns++
+	s.UsageUnavailable = s.UsageUnavailable || t.UsageUnavailable
 	for _, p := range t.Spans {
 		if p.Tokens.TotalTokens > 0 && p.CostUSD == 0 && !KnownModel(p.Model) {
 			s.Unpriced = true
@@ -69,6 +74,8 @@ func (s *Session) UpdateTotals(t *Trace) {
 // ToSummary converts a session into its lightweight summary format.
 func (s *Session) ToSummary() SessionSummary {
 	return SessionSummary{
+		UsageUnavailable: s.UsageUnavailable,
+
 		Unpriced:     s.Unpriced,
 		ID:           s.ID,
 		Project:      s.Project,

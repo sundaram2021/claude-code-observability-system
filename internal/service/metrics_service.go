@@ -39,6 +39,9 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 	var countTTFT, countVel, errTraces, selfCorrectedCount int
 
 	for _, t := range traces {
+		if t.UsageUnavailable {
+			metrics.MissingUsage++
+		}
 		durations = append(durations, t.DurationMs)
 		totalLatency += t.DurationMs
 		totalSavings += t.CacheSavingsUSD
@@ -61,7 +64,7 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 		for _, span := range t.Spans {
 			metrics.AddSpan(span)
 			s.aggregateTool(span, toolMap)
-			s.aggregateModel(span, modelMap)
+			s.aggregateModel(span, modelMap, t.UsageUnavailable)
 		}
 	}
 
@@ -102,7 +105,7 @@ func (s *MetricsService) aggregateTool(span *domain.Span, tools map[string]*doma
 	}
 }
 
-func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*domain.ModelUsageStat) {
+func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*domain.ModelUsageStat, missingUsage bool) {
 	if span.Model == "" {
 		return
 	}
@@ -113,6 +116,9 @@ func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*do
 		models[m] = stat
 	}
 	stat.Calls++
+	if missingUsage {
+		stat.MissingUsage++
+	}
 	stat.CostUSD += span.CostUSD
 	stat.TotalTokens += span.Tokens.TotalTokens
 }

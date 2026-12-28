@@ -1,6 +1,6 @@
 {
   "name": "agent-observability",
-  "description": "Replay Claude Code sessions, track spend and diagnose failed tool calls locally. Includes Codex, OpenCode and Gemini CLI stream adapters.",
+  "description": "Replay Claude Code sessions, track spend and diagnose failed tool calls locally. Supports Codex and OpenCode streams and Antigravity IDE workspace hooks.",
   "version": "1.1.0",
   "author": {
     "name": "Sundaram Kumar Jha",

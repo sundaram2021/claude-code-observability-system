@@ -14,9 +14,16 @@ import (
 	"github.com/claude-code/observability/internal/domain"
 )
 
+func validateSource(source string) error {
+	if source != "codex" && source != "opencode" {
+		return fmt.Errorf("expected codex or opencode")
+	}
+	return nil
+}
+
 func Read(input io.Reader, source, run, model string, capture bool, emit func(*domain.Trace) error) error {
-	if source != "gemini" && source != "codex" && source != "opencode" {
-		return fmt.Errorf("expected codex, opencode or gemini")
+	if err := validateSource(source); err != nil {
+		return err
 	}
 	if run == "" {
 		var b [12]byte
@@ -54,6 +61,9 @@ func Read(input io.Reader, source, run, model string, capture bool, emit func(*d
 }
 
 func Pipe(source string, port int) error {
+	if err := validateSource(source); err != nil {
+		return err
+	}
 	client := &http.Client{Timeout: 5 * time.Second}
 	url := fmt.Sprintf("http://127.0.0.1:%d/api/v1/", port)
 	info, err := client.Get(url + "info")

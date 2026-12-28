@@ -36,7 +36,7 @@ const Replay = {
     const previous = this.steps[this.pos];
     const follow = changed || (!this.timer && this.pos === this.steps.length - 1);
     if (changed) this.pause();
-    this.steps = traces.flatMap(t => (t.spans || []).map(p => ({ ...p, traceId: t.id })))
+    this.steps = traces.flatMap(t => (t.spans || []).map(p => ({ ...p, traceId: t.id, usageUnavailable: t.usageUnavailable })))
       .sort((a,b) => Date.parse(a.startTime) - Date.parse(b.startTime));
     const last = Math.max(0, this.steps.length - 1);
     $('scrub').max = last;
@@ -71,7 +71,7 @@ const Replay = {
         <span class="num">${String(i+1).padStart(2,'0')}</span><i></i>
         <span class="name" title="${esc(name)}">${esc(name)}</span>
         ${this.graph ? `<small>${esc(p.kind)}</small>` : `<span class="track"><b style="left:${start}%;width:${width}%"></b></span>`}
-        <span class="time">${p.status === 'ERROR' ? 'Failed' : formatDuration(p.durationMs)}</span></button>`;
+        <span class="time">${p.status === 'ERROR' ? 'Failed' : p.status === 'RUNNING' ? 'Running' : formatDuration(p.durationMs)}</span></button>`;
     };
     // Cap DOM work for long sessions and flatten cycles/orphans.
     const seen = new Set();
@@ -110,7 +110,7 @@ const Replay = {
     }
     const text = [p.errorMsg,p.tool?.input,p.tool?.output].filter(Boolean).join('\n');
     $('step-detail').innerHTML = `<strong>${esc(p.name || p.kind)}</strong>
-      <span>${esc(p.status)} · ${formatDuration(p.durationMs)} · ${formatTokens(p.tokens?.totalTokens)} tokens${p.tool?.exitCode ? ` · Exit ${p.tool.exitCode}` : ''}</span>
+      <span>${esc(p.status)} · ${formatDuration(p.durationMs)}${p.usageUnavailable ? '' : ' · '+formatTokens(p.tokens?.totalTokens)+' tokens'}${p.tool?.exitCode ? ` · Exit ${p.tool.exitCode}` : ''}</span>
       ${text ? `<pre>${esc(text)}</pre>` : ''}`;
   }
 };

@@ -28,7 +28,11 @@ const SessionsView = {
     $('demo').onclick = () => $('btn-simulate').click();
     $('connect').onclick = () => App.switchTab('tab-guide');
   },
+  elapsed(s) {
+    return formatDuration(Date.parse(s.updatedAt) - Date.parse(s.createdAt));
+  },
   cost(s) {
+    if (s.usageUnavailable) return 'Unavailable';
     if (s.unpriced && !s.totalCost) return 'Unpriced';
     return formatUSD(s.totalCost) + (s.unpriced ? ' + unknown' : '');
   },
@@ -39,9 +43,9 @@ const SessionsView = {
     $('count').textContent = list.length;
     $('runs').innerHTML = list.map(s => `<button data-id="${esc(s.id)}" class="run ${this.id===s.id?'selected':''}">
       <span><i class="${s.status==='ERROR'?'failed':''}"></i><strong>${esc(s.project||'Workspace')}</strong>
-      <b class="${limit>0 && s.totalCost>=limit*.8?'warn':''}">${this.cost(s)}</b></span>
+      <b class="${limit>0 && s.totalCost>=limit*.8?'warn':''}">${s.usageUnavailable ? this.elapsed(s) : this.cost(s)}</b></span>
       <code>${esc(s.id)}</code>
-      <small>${s.totalTurns} ${s.totalTurns===1?'turn':'turns'} · ${formatTokens(s.totalTokens)} tokens · ${timeAgo(s.updatedAt)}</small>
+      <small>${s.totalTurns} ${s.totalTurns===1?'turn':'turns'} · ${s.usageUnavailable ? '' : formatTokens(s.totalTokens)+' tokens · '}${timeAgo(s.updatedAt)}</small>
     </button>`).join('') || '<p class="muted">No matching sessions</p>';
     $('runs').onclick = e => {
       const btn = e.target.closest('[data-id]');
@@ -68,11 +72,14 @@ const SessionsView = {
       $('compare').disabled = State.sessions.length < 2;
       $('identity').textContent = s.id;
       $('project').textContent = s.project || 'Workspace';
-      $('summary').innerHTML = [['Known spend',this.cost(s)],['Tokens',formatTokens(s.tokens.totalTokens)],
-        ['Turns',s.totalTurns],['Failed steps',d.failures]].map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('');
+      const summary = s.usageUnavailable
+        ? [['Elapsed',this.elapsed(s)],['Tool calls',traces.reduce((n,t)=>n+t.toolCount,0)]]
+        : [['Known spend',this.cost(s)],['Tokens',formatTokens(s.tokens.totalTokens)]];
+      summary.push(['Turns',s.totalTurns],['Failed steps',d.failures]);
+      $('summary').innerHTML = summary.map(([k,v])=>`<div><span>${k}</span><strong>${v}</strong></div>`).join('');
       $('diagnosis').innerHTML = `<h3 class="${d.failures?'warn':''}">${esc(d.loop || d.cause)}</h3>
         <p>${esc(d.advice)}</p>${d.hotspot?`<p>${esc(d.hotspot)}</p>`:''}
-        ${d.rule?`<div class="rule"><strong>Suggested rule for CLAUDE.md</strong><p>${esc(d.rule)}</p><button class="btn btn-secondary" id="copy-rule">Copy rule</button></div>`:''}`;
+        ${d.rule?`<div class="rule"><strong>Suggested project rule</strong><p>${esc(d.rule)}</p><button class="btn btn-secondary" id="copy-rule">Copy rule</button></div>`:''}`;
       if (d.rule) $('copy-rule').onclick = async e => {
         const btn = e.currentTarget;
         try { await navigator.clipboard.writeText(d.rule); btn.textContent = 'Copied'; }
@@ -83,6 +90,11 @@ const SessionsView = {
     } catch(err) { if (seq===this.request) App.error(err); }
   },
   budget(s) {
+    $('budget').disabled = !!s.usageUnavailable;
+    if (s.usageUnavailable) {
+      $('spending').innerHTML = '<strong>Usage unavailable</strong><p>Antigravity IDE hooks omit tokens and cost. Budget alerts are off for this session.</p>';
+      return this.alerts(s,this.data.diagnosis.loop);
+    }
     const cap = +$('budget').value;
     const ratio = cap>0 ? s.totalCost/cap : 0;
     const text = ratio >= 1 ? 'Budget reached' : ratio >= .8 ? 'Approaching budget' : cap>0 ? 'Within budget' : 'Alerts off';
@@ -125,7 +137,7 @@ const SessionsView = {
         const scores = traces.flatMap(t=>t.scores||[]).filter(a=>a.name==='quality');
         return [s.project||s.id, [...new Set(spans.map(p=>p.model).filter(Boolean))].join(', ')||'Unreported',
           traces.map(t=>t.userPrompt).filter(Boolean).reverse().join('\n')||'Not recorded',
-          this.cost(s),formatTokens(s.tokens.totalTokens),formatDuration(Date.parse(s.updatedAt)-Date.parse(s.createdAt)),
+          this.cost(s),s.usageUnavailable ? 'Unavailable' : formatTokens(s.tokens.totalTokens),this.elapsed(s),
           s.totalTurns,spans.filter(p=>p.tool).length,d.failures,
           scores.length ? (scores.reduce((n,x)=>n+x.value,0)/scores.length).toFixed(2) : 'Unrated'];
       };

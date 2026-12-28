@@ -146,6 +146,9 @@ func (t *Trace) MergeFrom(src *Trace) {
 			}
 			if s.Status == StatusError {
 				ex.Status = StatusError
+				if s.ErrorMsg != "" {
+					ex.ErrorMsg = s.ErrorMsg
+				}
 			}
 		} else {
 			t.Spans = append(t.Spans, s)

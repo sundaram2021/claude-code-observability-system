@@ -2,12 +2,12 @@
 
 Follow coding agents from your own machine. Replay a failed session, find repeated tool calls, and compare time, tokens and known spend across runs.
 
-**Claude Code · Codex · OpenCode · Gemini CLI**
+**Claude Code · Codex · OpenCode · Antigravity IDE**
 Go 1.24.3+ for source builds · Embedded dashboard · Local SQLite
 
 ![Session replay with a repeated Bash failure and an 80% budget warning](docs/session-replay.png)
 
-*Example session with synthetic data. The screen shows one run and three other CLI streams.*
+*Example session with synthetic data. The session list includes two CLI streams and an Antigravity IDE hook example.*
 
 ## Try it
 
@@ -32,7 +32,7 @@ Open [127.0.0.1:3456](http://127.0.0.1:3456) and choose **Try a demo**. Simulate
 
 On Windows, run `.\bin\server.exe start` and `.\bin\server.exe open` from PowerShell. Use `status` for a summary and `stop` to end a manual server. The default listener is loopback only. Keep it local since the API has no authentication.
 
-## Connect your CLI
+## Connect an agent
 
 ### Claude Code
 
@@ -45,24 +45,48 @@ The plugin uses Node.js for lifecycle hooks. Launch Claude Code, then restart on
 
 A server started by the plugin shuts down eight seconds after the last participating session ends. Starting a new session cancels the countdown. An independently started server stays running until you stop it. If a client crashes before releasing its session, use `stop` when you're done.
 
-### Codex, OpenCode and Gemini CLI
+### Codex and OpenCode
 
 Start the server first. Pipe the CLI's structured output into the matching adapter. The adapter forwards the original JSON lines to stdout. Each CLI still runs with its own configuration and account.
 
 ```bash
 codex exec --json "Review the last commit" | "$SERVER" stream codex
 opencode run --format json "Review the last commit" | "$SERVER" stream opencode
-gemini -p "Review the last commit" --output-format stream-json | "$SERVER" stream gemini
 ```
 
 The adapters also accept saved JSONL on stdin. For repeated imports of the same file, use a stable identifier such as `OBS_RUN_ID=review-42 "$SERVER" stream codex < run.jsonl`. Supply `OBS_MODEL` if the CLI omits the model. Each live invocation gets a new run identifier by default. No background scanners or account credentials are required by the collector.
 
 Only emitted events are available. Timings use arrival time if the CLI omits timestamps. Token totals can arrive at the end of a turn. Unsupported event types are skipped. Empty or malformed streams report an error. Use the stream command for non-interactive runs.
 
+### Antigravity IDE
+
+Enable [native workspace hooks](https://antigravity.google/docs/hooks/?tab=ide) in the project you open in the IDE. Run these commands from the collector checkout with the binary for your OS.
+
+```bash
+"$SERVER" start
+"$SERVER" antigravity install "/path/to/project"
+"$SERVER" open
+```
+
+On Windows, run `.\bin\server.exe antigravity install "C:\work\my-project"` after starting the server. Use the Windows binary for a Windows IDE, including when you also use WSL.
+
+Reopen the project. In the IDE agent side panel, check **… → Customizations → Hooks** for `agent-observability-ide`. Send a message that uses a tool, then open **Sessions** in the dashboard. You can replay model calls, tools, failures and subagents. Timing uses hook arrival times. The hooks omit token counts and cost, so budget alerts are unavailable for these sessions.
+
+- The installer adds one entry to `.agents/hooks.json`. It contains an absolute executable path and port. Keep that entry local. To remove it, run `"$SERVER" antigravity uninstall "/path/to/project"` with the same binary and port, then reopen the project.
+- The hook checks for the IDE data directory in the supplied paths. It skips events without an IDE marker and never opens transcripts or artifacts. No file scanning, extension or additional background service is needed.
+- The hook returns an empty response and leaves tool decisions to the IDE. Events are skipped if the collector is offline. To include prompts and tool data, set `OBS_CAPTURE_CONTENT=1` in the launch environments of **both** the IDE and the collector. Each captured field is capped at 8 KiB.
+
+<details>
+<summary>Preview an Antigravity IDE session with sample hook events</summary>
+
+![Antigravity IDE replay with elapsed time, a model call and a read_file tool call](docs/antigravity-ide.png)
+
+</details>
+
 ## Investigate a run
 
 - **Replay** a recorded timeline at 1×, 2× or 4×. Drag the slider or select a step for its details. Long pauses are compressed. Replay never executes a tool.
-- **Agent graph** follows parent IDs from recorded spans, Claude subagent events and Codex collaboration events. Steps with no known parent appear at the top level.
+- **Agent graph** follows parent IDs from recorded spans, Claude and Antigravity IDE subagent events, and Codex collaboration events. Steps with no known parent appear at the top level.
 - **Diagnostics** flags three failures of the same tool without an intervening success for that tool. It highlights the largest token consumer and offers a rule you can copy to a project. Treat the alert as a clue. Different commands can fail through the same tool.
 - **Session budget** warns at 80% and 100% of known spend. The setting stays in this browser. Alerts are advisory. They do not stop a CLI or enforce a billing cap.
 - **Compare runs** shows recorded prompts, models, time, tokens, known cost, tool calls, failures and average manual quality scores. Add a score from **Traces**.
@@ -80,7 +104,7 @@ The normal diagnosis panel works with no model. The Claude Code skill can also d
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `OBS_CAPTURE_CONTENT` | off | Set to `1` before starting the collector and Claude Code to include available prompts, replies and tool data. |
+| `OBS_CAPTURE_CONTENT` | off | Set to `1` before starting the collector and the recording client to include available prompts, replies and tool data. |
 | `OBS_DB` | `~/.claude/observability/traces.db` | SQLite file. Use `:memory:` for a temporary database. |
 | `MAX_TRACES` | 1000 | Retained turns, most recently updated first. |
 | `MAX_SESSIONS` | 200 | Number of recent session summaries. |
@@ -95,7 +119,8 @@ To import an old snapshot into a running server, use `"$SERVER" import < ~/.clau
 ```mermaid
 flowchart TD
   A["Claude Code logs and traces"] --> C["Go collector"]
-  B["CLI JSONL adapters"] --> C
+  B["Codex and OpenCode streams"] --> C
+  L["Antigravity IDE workspace hooks"] --> C
   D["Hooks and Langfuse batches"] --> C
   C --> E["Privacy filtering and turn merge"]
   E --> F["Bounded index and SQLite"]
@@ -109,6 +134,7 @@ flowchart TD
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /v1/logs`, `/v1/traces`, `/v1/metrics` | OpenTelemetry HTTP/JSON |
+| `POST /api/v1/antigravity` | Filtered Antigravity IDE lifecycle events |
 | `POST /api/v1/events`, `/api/public/ingestion` | Claude event and Langfuse batch ingestion |
 | `GET /api/v1/sessions`, `/api/v1/sessions/{id}` | Summaries, retained turns and local diagnostics |
 | `POST /api/v1/sessions/{id}/diagnose` | Explicit Ollama request |

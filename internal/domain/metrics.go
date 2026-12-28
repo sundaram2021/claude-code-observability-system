@@ -10,6 +10,8 @@ type ToolUsageStat struct {
 
 // ModelUsageStat tracks usage and expenditure per LLM model.
 type ModelUsageStat struct {
+	MissingUsage int `json:"missingUsage,omitempty"`
+
 	Model       string  `json:"model"`
 	Calls       int     `json:"calls"`
 	CostUSD     float64 `json:"costUsd"`
@@ -18,6 +20,8 @@ type ModelUsageStat struct {
 
 // SystemMetrics aggregates overall platform statistics for Claude Code observability.
 type SystemMetrics struct {
+	MissingUsage int `json:"missingUsage,omitempty"`
+
 	TotalTraces          int              `json:"totalTraces"`
 	TotalSpans           int              `json:"totalSpans"`
 	TotalSessions        int              `json:"totalSessions"`
@@ -86,4 +90,3 @@ func (sm *SystemMetrics) FinalizeRates() {
 		sm.AvgContextSaturation = (avgCtx / 200000.0) * 100.0
 	}
 }
-
