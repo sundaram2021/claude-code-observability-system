@@ -60,7 +60,7 @@ const API = {
       if (evtSource) {
         evtSource.close();
       }
-      evtSource = new EventSource('/api/v1/live');
+      evtSource = new EventSource('/api/v1/live?compact=1');
 
       evtSource.onopen = () => {
         retryDelay = 1000;
@@ -68,6 +68,7 @@ const API = {
       };
 
       evtSource.addEventListener('connected', () => {
+        if (onEvent) onEvent('RESET', {});
         retryDelay = 1000;
         if (onStatusChange) onStatusChange(true);
       });
@@ -81,7 +82,7 @@ const API = {
         }
       };
 
-      evtSource.addEventListener('TRACE_CREATED', handleEvent);
+      for (const type of ['TRACE_CREATED','RESET','METRICS']) evtSource.addEventListener(type, handleEvent);
       evtSource.addEventListener('TRACE_UPDATED', handleEvent);
       evtSource.addEventListener('SPAN_CREATED', handleEvent);
       evtSource.onmessage = handleEvent;

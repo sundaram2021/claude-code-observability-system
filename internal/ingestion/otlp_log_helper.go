@@ -115,12 +115,15 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 	if traceID == "" {
 		traceID = attrs["request_id"]
 	}
-	spanID := rec.SpanID
-	if spanID == "" {
-		spanID = attrs["request_id"]
-	}
-	if spanID == "" {
-		spanID = fmt.Sprintf("span_%s_%s", eventName, attrs["event.sequence"])
+	// A request can yield multiple tools and a reply. Its ID alone cannot
+	// identify a log record. Prefer invocation IDs and the exporter sequence.
+	spanID := attrs["tool_use_id"]
+	if spanID != "" {
+		spanID = "tool_" + spanID + "_" + attrs["event.name"]
+	} else if attrs["event.sequence"] != "" {
+		spanID = "event_" + attrs["event.sequence"] + "_" + rec.TimeUnixNano
+	} else {
+		spanID = fmt.Sprintf("span_%s_%s_%s_%s", attrs["event.name"], rec.SpanID, attrs["request_id"], rec.TimeUnixNano)
 	}
 
 	endTime := parseNanoTime(rec.TimeUnixNano)
@@ -139,7 +142,7 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 		if model != "" {
 			spanName = fmt.Sprintf("LLM Generation (%s)", model)
 		}
-	} else if strings.Contains(eventName, "tool") {
+	} else if strings.Contains(eventName, "tool") && !strings.Contains(eventName, "tool_decision") {
 		kind = domain.SpanKindTool
 		tName := attrs["tool_name"]
 		if tName == "" {
@@ -163,12 +166,20 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 		tokensPerSec = computeGenVelocity(durMs, ttftMs, tokens.OutputTokens)
 	}
 
+	status := domain.StatusSuccess
+	if attrs["success"] == "false" || attrs["request_status"] == "failed" || attrs["is_error"] == "true" || strings.Contains(eventName, "api_error") {
+		status = domain.StatusError
+	}
+	var tool *domain.ToolCall
+	if kind == domain.SpanKindTool {
+		tool = buildToolCall(attrs)
+	}
 	return &domain.Span{
 		ID: spanID, TraceID: traceID, SessionID: sessID, Name: spanName,
-		Kind: kind, Status: domain.StatusSuccess, Model: model,
+		Kind: kind, Status: status, Model: model,
 		StartTime: startTime, EndTime: endTime, DurationMs: float64(durMs),
 		TTFTMs: ttftMs, TokensPerSec: tokensPerSec, Effort: attrs["effort"],
 		Speed: attrs["speed"], Tokens: tokens, CostUSD: costUSD,
-		Tool: buildToolCall(attrs), Metadata: attrs,
+		Tool: tool, Metadata: attrs,
 	}
 }

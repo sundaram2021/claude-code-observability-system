@@ -13,6 +13,7 @@ func ParseOTLPLogs(payload *OTLPLogsPayload) []*domain.Trace {
 	}
 
 	traceMap := make(map[string]*domain.Trace)
+	agents := map[string]bool{}
 
 	for _, rl := range payload.ResourceLogs {
 		resAttrs := flattenAttributes(rl.Resource.Attributes)
@@ -51,6 +52,19 @@ func ParseOTLPLogs(payload *OTLPLogsPayload) []*domain.Trace {
 					traceMap[traceID] = trace
 				}
 
+				// Preserve Claude's real agent ancestry even when content capture is off.
+				if agent := span.Metadata["agent_id"]; agent != "" {
+					span.ParentID = "agent_" + agent
+					key := traceID + "\x00" + agent
+					if !agents[key] {
+						node := &domain.Span{ID: span.ParentID, TraceID: traceID, SessionID: span.SessionID, Kind: domain.SpanKindWorkflow, Name: "Subagent", StartTime: span.StartTime, EndTime: span.StartTime}
+						if parent := span.Metadata["parent_agent_id"]; parent != "" {
+							node.ParentID = "agent_" + parent
+						}
+						trace.Spans = append(trace.Spans, node)
+						agents[key] = true
+					}
+				}
 				trace.Spans = append(trace.Spans, span)
 				if trace.UserPrompt == "" {
 					trace.UserPrompt = extractPromptFromAttrs(span.Metadata)

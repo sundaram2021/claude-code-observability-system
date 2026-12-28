@@ -36,10 +36,10 @@ func ParseClaudeEvent(e *ClaudeEventPayload) *domain.Trace {
 		UserPrompt: e.Prompt,
 		UserOutput: e.Response,
 		Status:     status,
-		StartTime: now.Add(-time.Duration(e.Duration * float64(time.Millisecond))),
-		EndTime:   now,
-		Spans:     make([]*domain.Span, 0, 4),
-		Metadata:  e.Metadata,
+		StartTime:  now.Add(-time.Duration(e.Duration * float64(time.Millisecond))),
+		EndTime:    now,
+		Spans:      make([]*domain.Span, 0, 4),
+		Metadata:   e.Metadata,
 	}
 
 	rootSpan := &domain.Span{
@@ -112,7 +112,7 @@ func buildToolSpan(e *ClaudeEventPayload, traceID, parentID string, now time.Tim
 	}
 
 	return &domain.Span{
-		ID:        "tool_" + traceID + "_" + e.ToolName,
+		ID:        "tool_" + traceID + "_" + e.ToolName + "_" + e.ToolID,
 		TraceID:   traceID,
 		ParentID:  parentID,
 		SessionID: e.SessionID,
@@ -130,4 +130,3 @@ func buildToolSpan(e *ClaudeEventPayload, traceID, parentID string, now time.Tim
 		},
 	}
 }
-

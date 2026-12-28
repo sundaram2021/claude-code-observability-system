@@ -2,21 +2,23 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
-	"runtime/debug"
 	"syscall"
 	"time"
 
 	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/cli"
 	"github.com/claude-code/observability/internal/config"
+	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
+	"github.com/claude-code/observability/internal/stream"
 	"github.com/claude-code/observability/web"
 )
 
@@ -28,32 +30,36 @@ func BuildServer(cfg *config.Config) *http.Server {
 
 // BuildServerWithShutdown constructs the server with an optional shutdown hook and returns its EventBus.
 func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventBus) {
-	debug.SetGCPercent(20)
-	debug.SetMemoryLimit(12 * 1024 * 1024)
-
-	store := repository.NewMemoryStore(cfg.MaxTraces, cfg.MaxSessions)
-	if loaded, _ := repository.LoadFromFile(store, ""); loaded > 0 {
-		log.Printf("Loaded %d traces from disk", loaded)
+	store, err := repository.OpenStore(cfg.DBPath, cfg.MaxTraces, cfg.MaxSessions, cfg.Capture)
+	if err != nil {
+		log.Fatalf("open observability database: %v", err)
 	}
 	scoreStore := repository.NewScoreStore(cfg.MaxTraces)
+	saved, _, _ := store.ListTraces(domain.TraceFilter{})
+	for i := len(saved) - 1; i >= 0; i-- {
+		for _, score := range saved[i].Scores {
+			_ = scoreStore.SaveScore(score)
+		}
+	}
 
 	eventBus := service.NewEventBus()
 	traceSvc := service.NewTraceService(store, eventBus)
-	traceSvc.SetPersistencePath(repository.DefaultTraceFilePath())
+	if !cfg.Capture {
+		traceSvc.MetadataOnly()
+	}
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
 	scoreSvc := service.NewScoreService(scoreStore, store)
 
 	runner := agent.NewRunner(traceSvc, cfg.AnthropicAPIKey, cfg.DefaultModel)
 
-	wrappedShutdown := func() {
-		_ = repository.SaveToFile(store, "")
-		if onShutdown != nil {
-			onShutdown()
-		}
+	var release func()
+	if os.Getenv("OBS_MANAGED") == "1" {
+		release = onShutdown
 	}
-
 	router := handler.NewRouter(handler.RouterConfig{
+		AI:             handler.NewLocalAI(cfg.LocalModel),
+		Leases:         handler.NewLeases(release, 8*time.Second),
 		TraceHandler:   handler.NewTraceHandler(traceSvc, store),
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
@@ -63,16 +69,23 @@ func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Serve
 		AgentHandler:   handler.NewAgentHandler(runner),
 		SSEHandler:     handler.NewSSEHandler(eventBus),
 		StaticFS:       web.GetFileSystem(),
-		OnShutdown:     wrappedShutdown,
+		OnShutdown:     onShutdown,
 	})
 
+	mux := http.NewServeMux()
+	mux.Handle("/", router)
+	mux.HandleFunc("GET /api/v1/info", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"app": "agent-observability", "capture": cfg.Capture, "localModel": cfg.LocalModel, "maxSessions": cfg.MaxSessions, "capacity": cfg.MaxTraces})
+	})
 	srv := &http.Server{
 		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
-		Handler:           router,
+		Handler:           mux,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      0, // Streaming SSE / live events require zero write deadline
 	}
+	srv.RegisterOnShutdown(func() { store.Close() })
 	return srv, eventBus
 }
 
@@ -81,6 +94,19 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "stream":
+			if len(os.Args) != 3 {
+				log.Fatal("usage: server stream codex|opencode|gemini")
+			}
+			if err := stream.Pipe(os.Args[2], cfg.Port); err != nil {
+				log.Fatal(err)
+			}
+			return
+		case "import":
+			if err := stream.Import(os.Stdin, cfg.Port); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "start":
 			if err := cli.StartBackground(cfg.Port); err != nil {
 				log.Fatalf("Failed to start daemon: %v", err)
@@ -95,6 +121,8 @@ func main() {
 		case "open":
 			_ = cli.OpenBrowser(fmt.Sprintf("http://localhost:%d", cfg.Port))
 			return
+		default:
+			log.Fatal("usage: server [start|stop|status|open|stream|import]")
 		}
 	}
 
@@ -107,7 +135,7 @@ func main() {
 
 	go func() {
 		log.Printf("==========================================================")
-		log.Printf(" Claude Code Observability (Langfuse for Claude Code)")
+		log.Printf(" Agent Observability")
 		log.Printf(" Dashboard UI: http://localhost:%d", cfg.Port)
 		log.Printf("==========================================================")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

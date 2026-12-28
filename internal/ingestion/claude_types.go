@@ -20,6 +20,7 @@ type ClaudeEventPayload struct {
 	Project   string            `json:"project"`
 	GitBranch string            `json:"gitBranch"`
 	HookType  ClaudeHookType    `json:"hookType"`
+	ToolID    string            `json:"toolId,omitempty"`
 	TurnID    string            `json:"turnId"`
 	Prompt    string            `json:"prompt,omitempty"`
 	Response  string            `json:"response,omitempty"`
@@ -37,9 +38,8 @@ type ClaudeEventPayload struct {
 
 // ClaudeTokenUsage matches token breakdowns from Anthropic API.
 type ClaudeTokenUsage struct {
-	InputTokens        int `json:"inputTokens"`
-	OutputTokens       int `json:"outputTokens"`
-	CacheReadTokens    int `json:"cacheReadTokens"`
-	CacheCreateTokens  int `json:"cacheCreateTokens"`
+	InputTokens       int `json:"inputTokens"`
+	OutputTokens      int `json:"outputTokens"`
+	CacheReadTokens   int `json:"cacheReadTokens"`
+	CacheCreateTokens int `json:"cacheCreateTokens"`
 }
-

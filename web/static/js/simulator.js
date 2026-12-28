@@ -30,19 +30,21 @@ const Simulator = {
       btnSubmit.textContent = 'Running Agent...';
 
       try {
-        await API.runAgent({
+        const run = await API.runAgent({
           prompt,
           model,
           simulate: true,
-          project: 'claude-code-workspace',
+          project: 'Claude Code demo',
         });
         modal.classList.add('hidden');
         await App.refreshAll();
+        SessionsView.id = run.data?.sessionId || State.sessions[0]?.id || '';
+        App.switchTab('tab-studio');
       } catch (err) {
         alert('Simulation failed: ' + err.message);
       } finally {
         btnSubmit.disabled = false;
-        btnSubmit.textContent = 'Execute Agent Task';
+        btnSubmit.textContent = 'Run simulation';
       }
     });
   },

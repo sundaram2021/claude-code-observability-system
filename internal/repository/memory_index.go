@@ -1,7 +1,7 @@
 package repository
 
 import (
-	"time"
+	"slices"
 
 	"github.com/claude-code/observability/internal/domain"
 )
@@ -11,27 +11,19 @@ func (s *MemoryStore) ListTraces(filter domain.TraceFilter) ([]*domain.Trace, in
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	allTraces := s.traces.All()
-	filtered := make([]*domain.Trace, 0, len(allTraces))
-
-	for _, t := range allTraces {
-		if t != nil && s.traceIndex[t.ID] != nil && filter.Matches(t) {
+	var total int
+	filtered := make([]*domain.Trace, 0, min(64, s.order.Len()))
+	for e := s.order.Front(); e != nil; e = e.Next() {
+		t := e.Value.(*domain.Trace)
+		if !filter.Matches(t) {
+			continue
+		}
+		if total >= filter.Offset && (filter.Limit <= 0 || len(filtered) < filter.Limit) {
 			filtered = append(filtered, t)
 		}
+		total++
 	}
-
-	total := len(filtered)
-	start := filter.Offset
-	if start >= total {
-		return []*domain.Trace{}, total, nil
-	}
-
-	end := total
-	if filter.Limit > 0 && start+filter.Limit < total {
-		end = start + filter.Limit
-	}
-
-	return filtered[start:end], total, nil
+	return filtered, total, nil
 }
 
 // SaveSession registers or updates a Claude Code session.
@@ -78,7 +70,7 @@ func (s *MemoryStore) ListSessions(limit, offset int) ([]domain.SessionSummary, 
 		return []domain.SessionSummary{}, total, nil
 	}
 
-	end := offset + limit
+	end := offset + min(limit, total-offset)
 	if end > total {
 		end = total
 	}
@@ -95,29 +87,38 @@ func (s *MemoryStore) ListSessions(limit, offset int) ([]domain.SessionSummary, 
 	return summaries, total, nil
 }
 
-// updateSessionUnderLock updates or creates a session from an incoming trace.
-func (s *MemoryStore) updateSessionUnderLock(trace *domain.Trace) {
-	sess, exists := s.sessions[trace.SessionID]
-	if !exists {
-		sess = &domain.Session{
-			ID:        trace.SessionID,
-			Project:   trace.Project,
-			CreatedAt: trace.StartTime,
-			UpdatedAt: trace.EndTime,
-			Status:    domain.StatusSuccess,
+// Rebuild only the session whose retained membership changed.
+func (s *MemoryStore) rebuild(id string) {
+	group := s.members[id]
+	if len(group) == 0 {
+		delete(s.members, id)
+		delete(s.sessions, id)
+		if i := slices.Index(s.sessionOrder, id); i >= 0 {
+			s.sessionOrder = slices.Delete(s.sessionOrder, i, i+1)
 		}
-		if sess.CreatedAt.IsZero() {
-			sess.CreatedAt = time.Now()
-		}
-		if len(s.sessionOrder) >= s.maxSessions {
-			oldest := s.sessionOrder[0]
-			s.sessionOrder = s.sessionOrder[1:]
-			delete(s.sessions, oldest)
-		}
-		s.sessionOrder = append(s.sessionOrder, sess.ID)
-		s.sessions[sess.ID] = sess
+		return
 	}
-
-	sess.UpdateTotals(trace)
+	if s.sessions[id] == nil {
+		if len(s.sessionOrder) >= s.maxSessions {
+			delete(s.sessions, s.sessionOrder[0])
+			s.sessionOrder = s.sessionOrder[1:]
+		}
+		s.sessionOrder = append(s.sessionOrder, id)
+	}
+	sess := &domain.Session{ID: id, Status: domain.StatusSuccess}
+	for _, t := range group {
+		sess.UpdateTotals(t)
+	}
+	s.sessions[id] = sess
 }
 
+// Keep the same recency order as the live view after a reload.
+func (s *MemoryStore) touch(id string) {
+	if len(s.sessionOrder) == 0 || s.sessionOrder[len(s.sessionOrder)-1] == id {
+		return
+	}
+	if i := slices.Index(s.sessionOrder, id); i >= 0 {
+		copy(s.sessionOrder[i:], s.sessionOrder[i+1:])
+		s.sessionOrder[len(s.sessionOrder)-1] = id
+	}
+}

@@ -31,7 +31,6 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	events := h.bus.Subscribe()
 	defer h.bus.Unsubscribe(events)
@@ -53,6 +52,11 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case ev, open := <-events:
 			if !open {
 				return
+			}
+			// The dashboard needs only identifiers to invalidate the active view.
+			if r.URL.Query().Get("compact") == "1" && ev.Trace != nil {
+
+				ev.Trace = nil
 			}
 			bytes, err := json.Marshal(ev)
 			if err == nil {

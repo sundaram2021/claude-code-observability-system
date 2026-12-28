@@ -10,6 +10,7 @@ import (
 
 // IngestHandler routes and processes incoming telemetry from multiple protocols.
 type IngestHandler struct {
+	metrics      metricBuffer
 	traceService *service.TraceService
 }
 
@@ -58,11 +59,6 @@ func (h *IngestHandler) IngestOTLPLogs(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]any{"partialSuccess": map[string]any{}})
 }
 
-// IngestOTLPMetrics handles POST /v1/metrics (OpenTelemetry OTLP/HTTP metrics format).
-func (h *IngestHandler) IngestOTLPMetrics(w http.ResponseWriter, r *http.Request) {
-	WriteJSON(w, http.StatusOK, map[string]any{"partialSuccess": map[string]any{}})
-}
-
 // IngestClaudeEvent handles POST /api/v1/events (Claude Code hook events).
 func (h *IngestHandler) IngestClaudeEvent(w http.ResponseWriter, r *http.Request) {
 	var event ingestion.ClaudeEventPayload
@@ -95,7 +91,10 @@ func (h *IngestHandler) IngestLangfuse(w http.ResponseWriter, r *http.Request) {
 
 	traces := ingestion.ParseLangfuseBatch(&payload)
 	for _, t := range traces {
-		_ = h.traceService.IngestTrace(t)
+		if err := h.traceService.IngestTrace(t); err != nil {
+			WriteError(w, 500, err.Error())
+			return
+		}
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{
@@ -122,4 +121,3 @@ func (h *IngestHandler) GetTelemetryLegacy(w http.ResponseWriter, r *http.Reques
 		"logs":  []any{},
 	})
 }
-

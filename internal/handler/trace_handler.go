@@ -57,7 +57,7 @@ func (h *TraceHandler) GetTrace(w http.ResponseWriter, r *http.Request) {
 
 // ClearTraces handles DELETE /api/v1/traces.
 func (h *TraceHandler) ClearTraces(w http.ResponseWriter, _ *http.Request) {
-	if err := h.repo.Clear(); err != nil {
+	if err := h.traceService.Clear(); err != nil {
 		WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -77,6 +77,9 @@ func (h *TraceHandler) CreateTrace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if r.URL.Query().Get("compact") == "1" {
+		w.WriteHeader(http.StatusCreated)
+		return
+	}
 	WriteSuccess(w, http.StatusCreated, trace, 1)
 }
-

@@ -36,6 +36,9 @@ func (s *ScoreService) RecordScore(score *domain.Score) error {
 		return err
 	}
 
+	if store, ok := s.traceRepo.(interface{ AttachScore(*domain.Score) error }); ok {
+		return store.AttachScore(score)
+	}
 	// Attach score to trace if present
 	if trace, err := s.traceRepo.GetTrace(score.TraceID); err == nil && trace != nil {
 		trace.AddScore(score)
@@ -54,3 +57,8 @@ func (s *ScoreService) ListScores() ([]*domain.Score, error) {
 	return s.scoreRepo.ListAllScores()
 }
 
+func (s *ScoreService) Clear() {
+	if store, ok := s.scoreRepo.(interface{ Clear() }); ok {
+		store.Clear()
+	}
+}

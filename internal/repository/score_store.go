@@ -85,3 +85,10 @@ func (s *ScoreStore) ListAllScores() ([]*domain.Score, error) {
 	return result, nil
 }
 
+func (s *ScoreStore) Clear() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.scores)
+	clear(s.traceIndices)
+	s.scoreOrder = nil
+}

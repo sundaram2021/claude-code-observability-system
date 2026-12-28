@@ -19,8 +19,8 @@ func TestConfig_DefaultValues(t *testing.T) {
 
 	cfg := config.Load()
 
-	if cfg.Host != "0.0.0.0" {
-		t.Errorf("expected host 0.0.0.0, got %s", cfg.Host)
+	if cfg.Host != "127.0.0.1" {
+		t.Errorf("expected host 127.0.0.1, got %s", cfg.Host)
 	}
 	if cfg.Port != 3456 {
 		t.Errorf("expected port 3456, got %d", cfg.Port)
@@ -87,4 +87,3 @@ func TestConfig_InvalidIntEnvFallback(t *testing.T) {
 		t.Errorf("expected port fallback 3456, got %d", cfg.Port)
 	}
 }
-

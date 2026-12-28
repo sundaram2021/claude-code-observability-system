@@ -91,6 +91,7 @@ func convertOTLPSpan(s OTLPSpan, resAttrs map[string]string) *domain.Span {
 		model = attrs["llm.model_name"]
 	}
 
+	cost, _ := strconv.ParseFloat(attrs["cost_usd"], 64)
 	tool := extractToolCall(s, attrs, status)
 	usage := extractOTLPUsage(attrs)
 	sessID := attrs["session.id"]
@@ -99,7 +100,7 @@ func convertOTLPSpan(s OTLPSpan, resAttrs map[string]string) *domain.Span {
 	}
 
 	return &domain.Span{
-		ID:        s.SpanID,
+		ID: s.SpanID, CostUSD: cost,
 		TraceID:   s.TraceID,
 		ParentID:  s.ParentSpanID,
 		SessionID: sessID,
@@ -159,8 +160,8 @@ func flattenAttributes(attrs []OTLPAttribute) map[string]string {
 			m[a.Key] = fmt.Sprint(a.Value.IntValue)
 		} else if a.Value.DoubleValue != 0 {
 			m[a.Key] = strconv.FormatFloat(a.Value.DoubleValue, 'f', -1, 64)
-		} else if a.Value.BoolValue {
-			m[a.Key] = "true"
+		} else {
+			m[a.Key] = strconv.FormatBool(a.Value.BoolValue)
 		}
 	}
 	return m
@@ -185,4 +186,3 @@ func parseNum(attrs map[string]string, keys ...string) int {
 	}
 	return 0
 }
-

@@ -15,25 +15,26 @@ func BuildSpanTree(spans []*domain.Span) *domain.Span {
 	}
 
 	spanMap := make(map[string]*domain.Span, len(spans))
-	// Deep copy or reset children slices
-	for _, s := range spans {
-		s.Children = nil
-		spanMap[s.ID] = s
+	for _, p := range spans {
+		cp := *p
+		cp.Children = nil
+		spanMap[p.ID] = &cp
 	}
-
 	var root *domain.Span
-	for _, s := range spans {
-		if s.IsRoot() {
-			if root == nil {
-				root = s
+	for _, p := range spans {
+		node := spanMap[p.ID]
+		parent := spanMap[p.ParentID]
+		// Bound nesting and break malformed cycles.
+		for cur, depth := parent, 0; cur != nil; cur, depth = spanMap[cur.ParentID], depth+1 {
+			if cur == node || depth >= 64 {
+				parent = nil
+				break
 			}
-		} else if parent, exists := spanMap[s.ParentID]; exists {
-			parent.Children = append(parent.Children, s)
-		} else {
-			// If parent is missing, treat as fallback root
-			if root == nil {
-				root = s
-			}
+		}
+		if parent != nil {
+			parent.Children = append(parent.Children, node)
+		} else if root == nil {
+			root = node
 		}
 	}
 
@@ -54,4 +55,3 @@ func generateID(prefix string) string {
 	}
 	return prefix + hex.EncodeToString(bytes)
 }
-

@@ -11,6 +11,7 @@ import (
 
 func TestBuildServer(t *testing.T) {
 	cfg := config.Load()
+	cfg.DBPath = ":memory:"
 	cfg.Port = 0 // random port
 	srv := BuildServer(cfg)
 
@@ -43,6 +44,7 @@ func TestBuildServer(t *testing.T) {
 
 func TestBuildServerWithShutdown(t *testing.T) {
 	cfg := config.Load()
+	cfg.DBPath = ":memory:"
 	cfg.Port = 0
 	called := false
 	srv, bus := BuildServerWithShutdown(cfg, func() {

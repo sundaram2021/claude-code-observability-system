@@ -6,6 +6,7 @@ import (
 
 // Session represents a Claude Code interactive agent session.
 type Session struct {
+	Unpriced     bool              `json:"unpriced,omitempty"`
 	ID           string            `json:"id"`
 	Project      string            `json:"project"`
 	GitBranch    string            `json:"gitBranch,omitempty"`
@@ -21,6 +22,7 @@ type Session struct {
 
 // SessionSummary provides a compact view for list displays.
 type SessionSummary struct {
+	Unpriced     bool       `json:"unpriced,omitempty"`
 	ID           string     `json:"id"`
 	Project      string     `json:"project"`
 	GitBranch    string     `json:"gitBranch"`
@@ -36,6 +38,11 @@ type SessionSummary struct {
 // UpdateTotals recalculates session totals from a new trace.
 func (s *Session) UpdateTotals(t *Trace) {
 	s.TotalTurns++
+	for _, p := range t.Spans {
+		if p.Tokens.TotalTokens > 0 && p.CostUSD == 0 && !KnownModel(p.Model) {
+			s.Unpriced = true
+		}
+	}
 	s.TotalCost += t.TotalCost
 	s.Tokens.InputTokens += t.TotalTokens.InputTokens
 	s.Tokens.OutputTokens += t.TotalTokens.OutputTokens
@@ -47,7 +54,13 @@ func (s *Session) UpdateTotals(t *Trace) {
 	if totalPrompt > 0 {
 		s.CacheHitRate = (float64(s.Tokens.CacheReadInputTokens) / float64(totalPrompt)) * 100.0
 	}
-	s.UpdatedAt = t.EndTime
+	if s.CreatedAt.IsZero() || t.StartTime.Before(s.CreatedAt) {
+		s.CreatedAt = t.StartTime
+	}
+	if s.UpdatedAt.IsZero() || !t.EndTime.Before(s.UpdatedAt) {
+		s.UpdatedAt = t.EndTime
+		s.Project = t.Project
+	}
 	if t.Status == StatusError {
 		s.Status = StatusError
 	}
@@ -56,6 +69,7 @@ func (s *Session) UpdateTotals(t *Trace) {
 // ToSummary converts a session into its lightweight summary format.
 func (s *Session) ToSummary() SessionSummary {
 	return SessionSummary{
+		Unpriced:     s.Unpriced,
 		ID:           s.ID,
 		Project:      s.Project,
 		GitBranch:    s.GitBranch,
@@ -68,4 +82,3 @@ func (s *Session) ToSummary() SessionSummary {
 		Status:       s.Status,
 	}
 }
-

@@ -14,12 +14,14 @@ func enrichTracePrompt(t *domain.Trace) {
 // enrichSpans computes costs and durations for individual spans.
 func enrichSpans(t *domain.Trace) {
 	for _, span := range t.Spans {
-		span.CalculateDuration()
+		if !span.StartTime.IsZero() && !span.EndTime.IsZero() {
+			span.CalculateDuration()
+		}
 		if span.Tokens.TotalTokens == 0 {
 			span.Tokens.TotalTokens = span.Tokens.InputTokens + span.Tokens.OutputTokens +
 				span.Tokens.CacheReadInputTokens + span.Tokens.CacheCreationInputTokens
 		}
-		if span.CostUSD == 0 && span.Model != "" {
+		if span.CostUSD == 0 && domain.KnownModel(span.Model) {
 			cost, _ := domain.CalculateCost(span.Model, span.Tokens)
 			span.CostUSD = cost
 		}
@@ -35,8 +37,9 @@ func calculateTotals(t *domain.Trace) {
 	var usage domain.TokenUsage
 	var toolDur, genDur, sumTTFT, sumVel float64
 	var toolCount, genCount int
-	hasError, hadError, selfCorrected := false, false, false
-	primaryModel := ""
+	hasError, selfCorrected := false, false
+	var savings float64
+	failedTools := map[string]bool{}
 
 	for _, span := range t.Spans {
 		totalCost += span.CostUSD
@@ -48,8 +51,9 @@ func calculateTotals(t *domain.Trace) {
 		usage.CacheCreation1hTokens += span.Tokens.CacheCreation1hTokens
 		usage.TotalTokens += span.Tokens.TotalTokens
 
-		if span.Model != "" && primaryModel == "" {
-			primaryModel = span.Model
+		if domain.KnownModel(span.Model) {
+			_, saved := domain.CalculateCost(span.Model, span.Tokens)
+			savings += saved
 		}
 
 		if span.Kind == domain.SpanKindTool {
@@ -68,8 +72,10 @@ func calculateTotals(t *domain.Trace) {
 
 		if span.Status == domain.StatusError {
 			hasError = true
-			hadError = true
-		} else if hadError && span.Status == domain.StatusSuccess {
+			if span.Tool != nil {
+				failedTools[span.Tool.Name] = true
+			}
+		} else if span.Tool != nil && failedTools[span.Tool.Name] && span.Status == domain.StatusSuccess {
 			selfCorrected = true
 		}
 	}
@@ -93,13 +99,11 @@ func calculateTotals(t *domain.Trace) {
 		t.TokensPerSec = sumVel / float64(genCount)
 	}
 
-	if primaryModel != "" {
-		_, savings := domain.CalculateCost(primaryModel, usage)
-		t.CacheSavingsUSD = savings
-		uncached := totalCost + savings
-		if totalCost > 0 && uncached > 0 {
-			t.CacheMultiplier = uncached / totalCost
-		}
+	t.CacheMultiplier = 0
+	t.CacheSavingsUSD = savings
+	uncached := totalCost + savings
+	if totalCost > 0 && uncached > 0 {
+		t.CacheMultiplier = uncached / totalCost
 	}
 
 	if hasError {

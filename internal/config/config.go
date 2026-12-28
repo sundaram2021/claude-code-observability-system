@@ -8,6 +8,9 @@ import (
 
 // Config holds runtime configuration for the Claude Code observability server.
 type Config struct {
+	DBPath          string
+	Capture         bool
+	LocalModel      string
 	Host            string
 	Port            int
 	MaxTraces       int
@@ -21,7 +24,8 @@ type Config struct {
 // Load loads configuration from environment variables with sensible defaults.
 func Load() *Config {
 	return &Config{
-		Host:            getEnv("HOST", "0.0.0.0"),
+		Host:   getEnv("HOST", "127.0.0.1"),
+		DBPath: os.Getenv("OBS_DB"), Capture: os.Getenv("OBS_CAPTURE_CONTENT") == "1", LocalModel: os.Getenv("OBS_LOCAL_MODEL"),
 		Port:            getEnvAsInt("PORT", 3456),
 		MaxTraces:       getEnvAsInt("MAX_TRACES", 1000),
 		MaxSessions:     getEnvAsInt("MAX_SESSIONS", 200),
@@ -48,4 +52,3 @@ func getEnvAsInt(key string, defaultVal int) int {
 	}
 	return defaultVal
 }
-

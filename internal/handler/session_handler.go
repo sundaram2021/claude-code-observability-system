@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
 )
@@ -60,8 +61,8 @@ func (h *SessionHandler) GetSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	WriteSuccess(w, http.StatusOK, map[string]any{
-		"session": session,
-		"traces":  traces,
+		"session":   session,
+		"diagnosis": domain.Diagnose(traces),
+		"traces":    traces,
 	}, 1)
 }
-

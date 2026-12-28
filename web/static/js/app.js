@@ -5,11 +5,19 @@ const App = {
     this.setupFilters();
     this.setupModals();
     Simulator.init();
+    SessionsView.init();
+    $('clear-session').onclick = () => {
+      State.activeFilter.sessionId = '';
+      $('clear-session').hidden = true;
+      this.loadTraces();
+    };
 
     document.getElementById('btn-refresh').addEventListener('click', () => this.refreshAll());
     document.getElementById('btn-clear').addEventListener('click', async () => {
-      if (confirm('Clear all recorded traces?')) {
+      if (confirm('Clear all recorded traces, scores and measurements?')) {
         await API.clearTraces();
+        State.activeFilter.sessionId = '';
+        $('clear-session').hidden = true;
         await this.refreshAll();
       }
     });
@@ -22,13 +30,13 @@ const App = {
     }
 
     API.connectSSE(
-      () => this.refreshAll(),
+      (type,data) => this.changed(type,data),
       (connected) => {
         const pill = document.getElementById('live-indicator');
         const status = document.getElementById('live-status');
         if (connected) {
           pill.classList.add('connected');
-          status.textContent = 'Live SSE';
+          status.textContent = 'Live';
         } else {
           pill.classList.remove('connected');
           status.textContent = 'Reconnecting';
@@ -36,14 +44,10 @@ const App = {
       }
     );
 
-    // Real-time fallback polling every 2.5s when page is visible
-    setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        this.refreshAll();
-      }
-    }, 2500);
-
-    await this.refreshAll();
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.dirty) this.refreshAll();
+      if (document.hidden) Replay.pause();
+    });
   },
 
   setupTabs() {
@@ -56,6 +60,9 @@ const App = {
   },
 
   switchTab(targetId) {
+    this.tab = targetId;
+    Replay.pause();
+    this.renderActive(true);
     document.querySelectorAll('.nav-tab').forEach((t) => {
       t.classList.toggle('active', t.getAttribute('data-tab') === targetId);
     });
@@ -72,10 +79,7 @@ const App = {
     const triggerSearch = () => {
       clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
-        this.loadTraces({
-          search: searchInput.value.trim(),
-          status: statusSelect.value,
-        });
+        this.loadTraces();
       }, 250);
     };
 
@@ -103,6 +107,7 @@ const App = {
     } else if (filter === 'slow') {
       list = list.filter((t) => t.durationMs >= 3000);
     }
+    this.pill = filter;
     WaterfallView.render(list);
   },
 
@@ -146,37 +151,86 @@ const App = {
     });
   },
 
+  tab: 'tab-studio', seq: 0, refreshSeq: 0, dirty: false,
+  async get(path, params) {
+    const response = await fetch(path, params);
+    const payload = await response.json();
+    if (!response.ok) throw Error(payload.error || response.statusText);
+    return payload.data ?? payload;
+  },
+  error(err) {
+    $('notice').hidden = false;
+    $('notice').textContent = err.message;
+  },
+  changed(type, data) {
+    if (document.hidden) { this.dirty = true; return; }
+    if (type === 'RESET') return this.refreshAll();
+    if (type === 'METRICS' && this.tab !== 'tab-analytics') return;
+    if (data.session) {
+      const s = data.session;
+      State.sessions = [s, ...State.sessions.filter(x => x.id !== s.id)].slice(0,this.limit);
+      SessionsView.alerts(s,data.message);
+      if (s.id === SessionsView.id) this.reloadSelected = true;
+    }
+    if (!this.timer) this.timer = setTimeout(() => {
+      this.timer = null;
+      this.renderActive(this.reloadSelected);
+      this.reloadSelected = false;
+    }, 180);
+  },
+  renderActive(reload) {
+    if (this.tab === 'tab-traces') return this.loadTraces();
+    if (this.tab === 'tab-analytics') return this.loadMetrics();
+    if (this.tab !== 'tab-studio') return;
+    const empty = !State.sessions.length;
+    $('studio').hidden = empty;
+    $('empty').hidden = !empty;
+    SessionsView.list();
+    if (empty) {
+      SessionsView.id = '';
+      SessionsView.data = null;
+      SessionsView.request++;
+      Replay.pause();
+      $('alert').hidden = true;
+      $('compare').disabled = true;
+      return;
+    }
+    if (!State.sessions.some(s => s.id === SessionsView.id)) SessionsView.select(State.sessions[0].id);
+    else if (reload) SessionsView.select(SessionsView.id);
+  },
   async refreshAll() {
-    await Promise.all([this.loadTraces(), this.loadSessions(), this.loadMetrics()]);
-  },
-
-  async loadTraces(extraParams = {}) {
+    const seq = ++this.refreshSeq;
+    this.dirty = false;
+    $('notice').hidden = true;
     try {
-      const res = await API.getTraces(extraParams);
+      const info = await this.get('/api/v1/info');
+      $('privacy').textContent = info.capture ? 'Content capture on · Stored locally' : 'Metadata only · Stored locally';
+      this.limit = info.maxSessions || 200;
+      const res = await API.getSessions({limit:this.limit});
+      if (seq !== this.refreshSeq) return;
+      State.sessions = res.data || [];
+      this.renderActive(true);
+    } catch(e) { this.error(e); }
+  },
+  async loadTraces() {
+    const seq = ++this.seq;
+    try {
+      const res = await API.getTraces({sessionId: State.activeFilter.sessionId, search:$('trace-search').value.trim(),status:$('status-filter').value});
+      if (seq !== this.seq) return;
       State.traces = res.data || [];
-      WaterfallView.render(State.traces);
-    } catch (err) {
-      console.error('Failed to load traces:', err);
-    }
+      this.filterTracesByPill(this.pill || 'all');
+    } catch(e) { this.error(e); }
   },
-
-  async loadSessions() {
-    try {
-      const res = await API.getSessions();
-      SessionsView.render(res.data || []);
-    } catch (err) {
-      console.error('Failed to load sessions:', err);
-    }
-  },
-
   async loadMetrics() {
     try {
-      const res = await API.getMetrics();
+      const [res,list] = await Promise.all([API.getMetrics(),this.get('/api/v1/measurements')]);
       MetricsView.render(res.data);
-    } catch (err) {
-      console.error('Failed to load metrics:', err);
-    }
-  },
+      $('readings').innerHTML = list.length ?
+        '<table class="data-table"><thead><tr><th>Metric</th><th>Session</th><th>Model</th><th>Type</th><th>Value</th></tr></thead><tbody>' +
+        list.map(m=>'<tr>'+[m.name,m.sessionId,m.model,m.type,String(m.value)].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+
+        '</tbody></table>' : 'No measurements received yet.';
+    } catch(e) { this.error(e); }
+  }
 };
 
 document.addEventListener('DOMContentLoaded', () => App.init());

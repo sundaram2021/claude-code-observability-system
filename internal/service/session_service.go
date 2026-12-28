@@ -36,7 +36,7 @@ func (s *SessionService) GetSessionDetail(id string) (*domain.Session, []*domain
 
 	filter := domain.TraceFilter{
 		SessionID: id,
-		Limit:     100,
+		Limit:     0,
 	}
 	traces, _, err := s.traceRepo.ListTraces(filter)
 	if err != nil {
@@ -45,4 +45,3 @@ func (s *SessionService) GetSessionDetail(id string) (*domain.Session, []*domain
 
 	return session, traces, nil
 }
-

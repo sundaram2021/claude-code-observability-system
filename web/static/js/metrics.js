@@ -67,7 +67,7 @@ const MetricsView = {
         <td><span class="badge badge-model">${escapeHtml(m.model)}</span></td>
         <td>${m.calls.toLocaleString()}</td>
         <td>${formatTokens(m.totalTokens)}</td>
-        <td class="cost-accent">${formatUSD(m.costUsd)}</td>
+        <td class="cost-accent">${m.totalTokens && !m.costUsd ? 'Unpriced' : formatUSD(m.costUsd)}</td>
       </tr>
     `
       )

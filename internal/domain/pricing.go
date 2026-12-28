@@ -63,6 +63,16 @@ var DefaultRates = ModelRates{
 	CacheReadPerMillion:  0.30,
 }
 
+// Unknown models should never inherit another provider's price.
+func KnownModel(model string) bool {
+	for key := range ModelRegistry {
+		if strings.HasPrefix(strings.ToLower(model), key) {
+			return true
+		}
+	}
+	return false
+}
+
 // ResolveRates finds the matching pricing rates by fuzzy prefix matching.
 func ResolveRates(model string) ModelRates {
 	clean := strings.ToLower(strings.TrimSpace(model))
@@ -93,4 +103,3 @@ func CalculateCost(model string, u TokenUsage) (cost float64, savings float64) {
 	}
 	return cost, savings
 }
-

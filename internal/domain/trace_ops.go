@@ -90,21 +90,63 @@ func (t *Trace) MergeFrom(src *Trace) {
 	if src == nil {
 		return
 	}
+	if t.SessionID == "" {
+		t.SessionID = src.SessionID
+	}
+	if t.Project == "" {
+		t.Project = src.Project
+	}
 	spanMap := make(map[string]*Span, len(t.Spans))
 	for _, s := range t.Spans {
 		spanMap[s.ID] = s
 	}
 	for _, s := range src.Spans {
 		if ex, ok := spanMap[s.ID]; ok {
+			if s.CostUSD > 0 {
+				ex.CostUSD = s.CostUSD
+			}
+			if s.Status != "" && ex.Status == StatusRunning {
+				ex.Status = s.Status
+			}
+			if s.Tool != nil && (ex.Tool == nil || s.Tool.Output != "" || s.Tool.IsError) {
+				ex.Tool = s.Tool
+			}
+			if s.Tokens.TotalTokens == 0 {
+				s.Tokens.TotalTokens = s.Tokens.InputTokens + s.Tokens.OutputTokens + s.Tokens.CacheReadInputTokens + s.Tokens.CacheCreationInputTokens
+			}
+			if s.Tokens.TotalTokens > ex.Tokens.TotalTokens && s.CostUSD == 0 {
+				ex.CostUSD = 0
+			}
+			if ex.Kind == SpanKindWorkflow && !s.StartTime.IsZero() && !s.EndTime.IsZero() {
+				if ex.StartTime.IsZero() || s.StartTime.Before(ex.StartTime) {
+					ex.StartTime = s.StartTime
+				}
+				if s.EndTime.After(ex.EndTime) {
+					ex.EndTime = s.EndTime
+				}
+				ex.CalculateDuration()
+			}
 			if s.DurationMs > ex.DurationMs {
 				ex.DurationMs, ex.StartTime, ex.EndTime = s.DurationMs, s.StartTime, s.EndTime
 			}
-			if ex.Kind == SpanKindWorkflow && s.Kind != SpanKindWorkflow { ex.Kind = s.Kind }
-			if ex.Model == "" && s.Model != "" { ex.Model = s.Model }
-			if ex.Tool == nil && s.Tool != nil { ex.Tool = s.Tool }
-			if s.Tokens.TotalTokens > ex.Tokens.TotalTokens { ex.Tokens = s.Tokens }
-			if ex.ParentID == "" && s.ParentID != "" { ex.ParentID = s.ParentID }
-			if s.Status == StatusError { ex.Status = StatusError }
+			if ex.Kind == SpanKindWorkflow && s.Kind != SpanKindWorkflow {
+				ex.Kind = s.Kind
+			}
+			if ex.Model == "" && s.Model != "" {
+				ex.Model = s.Model
+			}
+			if ex.Tool == nil && s.Tool != nil {
+				ex.Tool = s.Tool
+			}
+			if s.Tokens.TotalTokens > ex.Tokens.TotalTokens {
+				ex.Tokens = s.Tokens
+			}
+			if ex.ParentID == "" && s.ParentID != "" {
+				ex.ParentID = s.ParentID
+			}
+			if s.Status == StatusError {
+				ex.Status = StatusError
+			}
 		} else {
 			t.Spans = append(t.Spans, s)
 			spanMap[s.ID] = s
@@ -143,8 +185,12 @@ func (t *Trace) IsCorrelatedWith(cand *Trace) bool {
 	}
 	spanIDs := make(map[string]bool, len(t.Spans)*2)
 	for _, s := range t.Spans {
-		if s.ID != "" { spanIDs[s.ID] = true }
-		if s.ParentID != "" { spanIDs[s.ParentID] = true }
+		if s.ID != "" {
+			spanIDs[s.ID] = true
+		}
+		if s.ParentID != "" {
+			spanIDs[s.ParentID] = true
+		}
 	}
 	for _, s := range cand.Spans {
 		if spanIDs[s.ID] || (s.ParentID != "" && spanIDs[s.ParentID]) {
@@ -158,7 +204,9 @@ func (t *Trace) IsCorrelatedWith(cand *Trace) bool {
 		return true
 	}
 	diff := cand.StartTime.Sub(t.StartTime)
-	if diff < 0 { diff = -diff }
+	if diff < 0 {
+		diff = -diff
+	}
 	if diff < 5*time.Minute {
 		return true
 	}
@@ -169,4 +217,3 @@ func (t *Trace) IsCorrelatedWith(cand *Trace) bool {
 	}
 	return false
 }
-

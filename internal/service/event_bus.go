@@ -17,10 +17,11 @@ const (
 
 // RealtimeEvent carries event data to subscribed SSE clients.
 type RealtimeEvent struct {
-	Type    EventType     `json:"type"`
-	Trace   *domain.Trace `json:"trace,omitempty"`
-	Span    *domain.Span  `json:"span,omitempty"`
-	Message string        `json:"message,omitempty"`
+	Session *domain.SessionSummary `json:"session,omitempty"`
+	Type    EventType              `json:"type"`
+	Trace   *domain.Trace          `json:"trace,omitempty"`
+	Span    *domain.Span           `json:"span,omitempty"`
+	Message string                 `json:"message,omitempty"`
 }
 
 // EventBus provides lightweight, non-blocking broadcast pub/sub.
@@ -68,7 +69,15 @@ func (b *EventBus) Publish(event RealtimeEvent) {
 		select {
 		case ch <- event:
 		default:
-			// Non-blocking: drop if subscriber buffer is full to prevent pipeline stall
+			// A full buffer invalidates cached clients. Queue one resync hint.
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- RealtimeEvent{Type: "RESET"}:
+			default:
+			}
 		}
 	}
 }
@@ -79,4 +88,3 @@ func (b *EventBus) SubscriberCount() int {
 	defer b.mu.RUnlock()
 	return len(b.subscribers)
 }
-

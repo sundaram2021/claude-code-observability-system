@@ -8,6 +8,8 @@ import (
 
 // RouterConfig contains dependencies for initializing the HTTP router.
 type RouterConfig struct {
+	AI             *LocalAI
+	Leases         *Leases
 	TraceHandler   *TraceHandler
 	SessionHandler *SessionHandler
 	MetricsHandler *MetricsHandler
@@ -24,12 +26,23 @@ type RouterConfig struct {
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
 
+	if cfg.Leases != nil {
+		mux.Handle("POST /api/v1/leases", cfg.Leases)
+	}
 	// Traces API
 	if cfg.TraceHandler != nil {
 		mux.HandleFunc("GET /api/v1/traces", cfg.TraceHandler.ListTraces)
 		mux.HandleFunc("GET /api/v1/traces/{id}", cfg.TraceHandler.GetTrace)
 		mux.HandleFunc("POST /api/v1/traces", cfg.TraceHandler.CreateTrace)
-		mux.HandleFunc("DELETE /api/v1/traces", cfg.TraceHandler.ClearTraces)
+		mux.HandleFunc("DELETE /api/v1/traces", func(w http.ResponseWriter, r *http.Request) {
+			if cfg.IngestHandler != nil {
+				cfg.IngestHandler.metrics.reset()
+			}
+			if cfg.ScoreHandler != nil {
+				cfg.ScoreHandler.scoreService.Clear()
+			}
+			cfg.TraceHandler.ClearTraces(w, r)
+		})
 	}
 
 	// Export API
@@ -46,6 +59,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 	// Sessions API
 	if cfg.SessionHandler != nil {
+		if cfg.AI != nil {
+			mux.HandleFunc("POST /api/v1/sessions/{id}/diagnose", func(w http.ResponseWriter, r *http.Request) { cfg.AI.Diagnose(cfg.SessionHandler, w, r) })
+		}
 		mux.HandleFunc("GET /api/v1/sessions", cfg.SessionHandler.ListSessions)
 		mux.HandleFunc("GET /api/v1/sessions/{id}", cfg.SessionHandler.GetSession)
 	}
@@ -59,6 +75,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	if cfg.IngestHandler != nil {
 		mux.HandleFunc("POST /v1/traces", cfg.IngestHandler.IngestOTLP)
 		mux.HandleFunc("POST /v1/logs", cfg.IngestHandler.IngestOTLPLogs)
+		mux.HandleFunc("GET /api/v1/measurements", cfg.IngestHandler.ListMeasurements)
 		mux.HandleFunc("POST /v1/metrics", cfg.IngestHandler.IngestOTLPMetrics)
 		mux.HandleFunc("POST /api/v1/events", cfg.IngestHandler.IngestClaudeEvent)
 		mux.HandleFunc("POST /api/public/ingestion", cfg.IngestHandler.IngestLangfuse)
@@ -82,7 +99,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = w.Write([]byte(`{"success":true,"message":"server shutting down"}`))
 			go func() {
-				time.Sleep(3 * time.Second)
+				time.Sleep(50 * time.Millisecond)
 				cfg.OnShutdown()
 			}()
 		})
@@ -98,12 +115,13 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 func withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
 
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-key")
-
+		if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host && origin != "https://"+r.Host {
+			WriteError(w, 403, "local requests only")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
+		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -118,8 +136,5 @@ func withMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 
-		if r.URL.Path != "/api/v1/live" {
-			log.Printf("[%s] %s (%s)", r.Method, r.URL.Path, time.Since(start).Round(time.Microsecond))
-		}
 	})
 }

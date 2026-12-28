@@ -3,7 +3,7 @@ const WaterfallView = {
   render(traces) {
     const container = document.getElementById('traces-list');
     if (!traces || traces.length === 0) {
-      container.innerHTML = '<div class="empty-state text-center" style="padding:40px;color:var(--text-muted)">No traces recorded yet. Run a Claude Code task or click "+ Simulate Task".</div>';
+      container.innerHTML = '<div class="empty-state text-center" style="padding:40px;color:var(--text-muted)">No traces recorded yet. Run a Claude Code task or click "Try a demo".</div>';
       return;
     }
     container.innerHTML = traces.map((t) => this.renderTraceCard(t)).join('');
@@ -36,16 +36,16 @@ const WaterfallView = {
     if (trace.userPrompt || trace.userOutput) {
       const pRow = trace.userPrompt ? `<div class="io-row"><span class="io-badge user">USER</span><span class="io-text" title="${escapeHtml(trace.userPrompt)}">${escapeHtml(trace.userPrompt)}</span></div>` : '';
       const cleanOut = this.cleanOutput(trace.userOutput);
-      const oRow = cleanOut ? `<div class="io-row"><span class="io-badge assistant">CLAUDE</span><span class="io-text output" title="${escapeHtml(cleanOut)}">${escapeHtml(cleanOut)}</span></div>` : '';
+      const oRow = cleanOut ? `<div class="io-row"><span class="io-badge assistant">AGENT</span><span class="io-text output" title="${escapeHtml(cleanOut)}">${escapeHtml(cleanOut)}</span></div>` : '';
       ioHtml = `<div class="trace-io-wrap">${pRow}${oRow}</div>`;
     }
     const flatNodes = this.buildThreadNodes(spans);
 
     return `
-      <div class="trace-card" data-trace-id="${trace.id}">
+      <div class="trace-card" data-trace-id="${escapeHtml(trace.id)}">
         <div class="trace-header">
           <div class="trace-title">
-            <span class="badge ${statusClass}">${trace.status}</span>
+            <span class="badge ${statusClass}">${escapeHtml(trace.status)}</span>
             <span title="${escapeHtml(displayName)}">${escapeHtml(displayName.length > 70 ? displayName.slice(0, 67) + '...' : displayName)}</span>
             ${trace.project ? `<span class="badge" style="background:#21262d;color:#8b949e">${escapeHtml(trace.project)}</span>` : ''}
             ${tags} ${scores} ${mult} ${speed} ${ttft}
@@ -53,7 +53,7 @@ const WaterfallView = {
           <div class="trace-meta">
             <span>${formatDuration(trace.durationMs)}</span><span class="cost-accent">${formatUSD(trace.totalCost)}</span>
             <span>${formatTokens(trace.totalTokens?.totalTokens || 0)} toks</span><span>${flatNodes.length} spans</span>
-            <button class="btn btn-secondary btn-score" data-trace-id="${trace.id}" style="padding:2px 8px;font-size:11px">+ Score</button>
+            <button class="btn btn-secondary btn-score" data-trace-id="${escapeHtml(trace.id)}" style="padding:2px 8px;font-size:11px">+ Score</button>
             <span>${timeAgo(trace.startTime)}</span>
           </div>
         </div>
@@ -126,7 +126,7 @@ const WaterfallView = {
     }
 
     return `
-      <div class="tree-row" data-span-id="${item.id}" data-trace-id="${trace.id}">
+      <div class="tree-row" data-span-id="${escapeHtml(item.id)}" data-trace-id="${escapeHtml(trace.id)}">
         <div class="tree-branch-container" style="width:${depth * 16}px">${guidesHtml}</div>
         <div class="node-icon-wrap">${iconHtml}</div>
         <div class="tree-content">
@@ -184,9 +184,9 @@ const WaterfallView = {
     const perfInfo = span.ttftMs ? `<div><strong>TTFT / Speed:</strong> ${span.ttftMs.toFixed(0)}ms (${(span.tokensPerSec || 0).toFixed(0)} tok/s)</div>` : '';
     document.getElementById('modal-body').innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-        <div><strong>Kind:</strong> ${span.kind}</div><div><strong>Status:</strong> <span class="badge ${span.status === 'ERROR' ? 'badge-error' : 'badge-success'}">${span.status}</span></div>
+        <div><strong>Kind:</strong> ${escapeHtml(span.kind)}</div><div><strong>Status:</strong> <span class="badge ${span.status === 'ERROR' ? 'badge-error' : 'badge-success'}">${escapeHtml(span.status)}</span></div>
         <div><strong>Duration:</strong> ${formatDuration(span.durationMs)}</div><div><strong>Cost:</strong> ${formatUSD(span.costUsd)}</div>
-        <div><strong>Model:</strong> ${span.model || 'N/A'}</div><div><strong>Tokens:</strong> In: ${span.tokens?.inputTokens || 0}, Out: ${span.tokens?.outputTokens || 0}, Cache: ${span.tokens?.cacheReadInputTokens || 0}</div>${perfInfo}
+        <div><strong>Model:</strong> ${escapeHtml(span.model || 'N/A')}</div><div><strong>Tokens:</strong> In: ${span.tokens?.inputTokens || 0}, Out: ${span.tokens?.outputTokens || 0}, Cache: ${span.tokens?.cacheReadInputTokens || 0}</div>${perfInfo}
       </div>${toolHtml}<h4>Raw Span Payload</h4><pre class="code-block"><code>${escapeHtml(JSON.stringify(span, null, 2))}</code></pre>`;
     document.getElementById('span-modal').classList.remove('hidden');
   },

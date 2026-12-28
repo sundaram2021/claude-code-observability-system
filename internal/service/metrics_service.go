@@ -79,6 +79,7 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 	s.finalizeDurations(metrics, durations, totalLatency)
 	metrics.Tools = s.flattenTools(toolMap)
 	metrics.Models = s.flattenModels(modelMap)
+	metrics.ErrorCount = errTraces
 	metrics.FinalizeRates()
 
 	return metrics, nil
@@ -144,4 +145,3 @@ func (s *MetricsService) flattenModels(m map[string]*domain.ModelUsageStat) []do
 	}
 	return res
 }
-
