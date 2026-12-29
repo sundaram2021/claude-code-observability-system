@@ -1,13 +1,57 @@
 {
-  "description": "Lifecycle hooks to automatically manage the observability server",
+  "description": "Claude Code local diagnostics and approval-based project learning",
   "hooks": {
     "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lifecycle.js\" start",
-            "timeout": 15
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 4
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 2
           }
         ]
       }
@@ -17,8 +61,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/lifecycle.js\" stop",
-            "timeout": 10
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/bin/observe\" hook",
+            "timeout": 2
           }
         ]
       }

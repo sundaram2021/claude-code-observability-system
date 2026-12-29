@@ -2,6 +2,7 @@ package ingestion
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -47,11 +48,11 @@ func computeGenVelocity(durMs int, ttftMs float64, outTokens int) float64 {
 func enrichContextTokens(u *domain.TokenUsage, attrs map[string]string) {
 	u.CacheCreation5mTokens, _ = strconv.Atoi(attrs["cache_creation_5m_tokens"])
 	u.CacheCreation1hTokens, _ = strconv.Atoi(attrs["cache_creation_1h_tokens"])
-	u.ContextTokens = u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
-	u.ContextWindowLimit = 200000
-	if u.ContextTokens > 0 {
-		u.ContextSaturationPct = (float64(u.ContextTokens) / 200000.0) * 100.0
+	u.ContextWindowLimit = parseNum(attrs, "context_window_size", "context_window_limit")
+	if u.ContextWindowLimit <= 0 {
+		u.ContextWindowLimit, _ = strconv.Atoi(os.Getenv("OBS_CONTEXT_TOKENS"))
 	}
+	u.UpdateContext()
 }
 
 // extractPromptFromAttrs extracts user prompt from known metadata keys.
@@ -96,7 +97,7 @@ func parseNanoTime(nanoStr string) time.Time {
 func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *domain.Span {
 	attrs := flattenAttributes(rec.Attributes)
 	bodyStr := rec.Body.StringValue
-	eventName := attrs["event.name"]
+	eventName := strings.TrimPrefix(attrs["event.name"], "claude_code.")
 	if eventName == "" {
 		eventName = strings.TrimPrefix(bodyStr, "claude_code.")
 	}
@@ -115,14 +116,15 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 	if traceID == "" {
 		traceID = attrs["request_id"]
 	}
-	spanID := rec.SpanID
-	if spanID == "" {
-		spanID = attrs["request_id"]
+	spanID := attrs["tool_use_id"]
+	switch {
+	case spanID != "":
+		spanID = eventName + "_" + spanID
+	case eventName == "api_request" && attrs["request_id"] != "":
+		spanID = "api_" + attrs["request_id"]
+	default:
+		spanID = fmt.Sprintf("%s_%s_%s_%s_%s", eventName, attrs["event.sequence"], rec.SpanID, attrs["request_id"], rec.TimeUnixNano)
 	}
-	if spanID == "" {
-		spanID = fmt.Sprintf("span_%s_%s", eventName, attrs["event.sequence"])
-	}
-
 	endTime := parseNanoTime(rec.TimeUnixNano)
 	durMs, _ := strconv.Atoi(attrs["duration_ms"])
 	startTime := endTime
@@ -132,14 +134,14 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 
 	kind := domain.SpanKindWorkflow
 	spanName := fmt.Sprintf("Event: %s", eventName)
-	model := attrs["model"]
-	if strings.Contains(eventName, "api_request") || eventName == "generation" {
+	model := requestModel(attrs)
+	if eventName == "api_request" || eventName == "generation" {
 		kind = domain.SpanKindGeneration
 		spanName = "LLM Generation"
 		if model != "" {
 			spanName = fmt.Sprintf("LLM Generation (%s)", model)
 		}
-	} else if strings.Contains(eventName, "tool") {
+	} else if strings.Contains(eventName, "tool") && !strings.Contains(eventName, "decision") {
 		kind = domain.SpanKindTool
 		tName := attrs["tool_name"]
 		if tName == "" {
@@ -154,9 +156,27 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 		spanName = "Assistant Turn"
 	}
 
-	tokens := extractOTLPUsage(attrs)
-	enrichContextTokens(&tokens, attrs)
-	costUSD, _ := strconv.ParseFloat(attrs["cost_usd"], 64)
+	// Only model responses carry billable usage. Some lifecycle events also
+	// include a summary of earlier token counts.
+	var tokens domain.TokenUsage
+	var costUSD float64
+	var source string
+	if kind == domain.SpanKindGeneration {
+		tokens = extractOTLPUsage(attrs)
+		enrichContextTokens(&tokens, attrs)
+		costUSD, source = reportedCost(attrs)
+	}
+	status := domain.StatusSuccess
+	var tool *domain.ToolCall
+	if kind == domain.SpanKindTool {
+		tool = buildToolCall(attrs)
+	}
+	if attrs["success"] == "false" || attrs["request_status"] == "failed" || attrs["is_error"] == "true" || strings.Contains(eventName, "api_error") || tool != nil && tool.IsError {
+		status = domain.StatusError
+		if tool != nil {
+			tool.IsError = true
+		}
+	}
 	ttftMs, _ := strconv.ParseFloat(attrs["ttft_ms"], 64)
 	var tokensPerSec float64
 	if kind == domain.SpanKindGeneration {
@@ -165,10 +185,12 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 
 	return &domain.Span{
 		ID: spanID, TraceID: traceID, SessionID: sessID, Name: spanName,
-		Kind: kind, Status: domain.StatusSuccess, Model: model,
+		Kind: kind, Status: status,
+		Priced: source != "", CostSource: source,
+		AgentID: attrs["agent_id"], Model: model,
 		StartTime: startTime, EndTime: endTime, DurationMs: float64(durMs),
 		TTFTMs: ttftMs, TokensPerSec: tokensPerSec, Effort: attrs["effort"],
-		Speed: attrs["speed"], Tokens: tokens, CostUSD: costUSD,
-		Tool: buildToolCall(attrs), Metadata: attrs,
+		Speed: attrs["speed"], USInference: attrs["inference_geo"] == "us", Tokens: tokens, CostUSD: costUSD,
+		Tool: tool, Metadata: attrs,
 	}
 }

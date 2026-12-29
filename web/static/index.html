@@ -1,176 +1,30 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Claude Code Observability | Langfuse for Claude</title>
-  <link rel="stylesheet" href="css/base.css">
-  <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/waterfall.css">
-  <link rel="stylesheet" href="css/components.css">
-</head>
-<body>
-  <header class="app-header">
-    <div class="header-left">
-      <div class="logo">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line>
-        </svg>
-        <span class="logo-title">Claude Code</span>
-        <span class="logo-badge">Observability</span>
-      </div>
-      <div class="live-pill" id="live-indicator"><span class="live-dot"></span><span id="live-status">Connecting</span></div>
-    </div>
-    <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="tab-traces">Traces & Spans</button>
-      <button class="nav-tab" data-tab="tab-sessions">Sessions</button>
-      <button class="nav-tab" data-tab="tab-analytics">Tool Analytics</button>
-      <button class="nav-tab" data-tab="tab-guide">Integration Guide</button>
-    </nav>
-    <div class="header-actions">
-      <button id="btn-simulate" class="btn btn-primary">+ Simulate Task</button>
-      <button id="btn-refresh" class="btn btn-secondary" title="Refresh data">Refresh</button>
-      <button id="btn-clear" class="btn btn-danger" title="Clear all traces">Clear</button>
-    </div>
-  </header>
-
-  <main class="app-main">
-    <section class="metrics-grid">
-      <div class="metric-card"><div class="metric-label">Total Traces</div><div class="metric-val" id="m-traces">0</div><div class="metric-sub" id="m-spans">0 spans</div></div>
-      <div class="metric-card"><div class="metric-label">Total Cost</div><div class="metric-val cost-accent" id="m-cost">$0.00</div><div class="metric-sub success-accent" id="m-savings">Saved $0.00 cache</div></div>
-      <div class="metric-card"><div class="metric-label">Prompt Cache ROI</div><div class="metric-val" id="m-roi" style="color:var(--success)">0.0x</div><div class="metric-sub" id="m-cache-hit">0% Cache Hit</div></div>
-      <div class="metric-card"><div class="metric-label">Velocity &amp; TTFT</div><div class="metric-val" id="m-speed">0 tok/s</div><div class="metric-sub" id="m-ttft">0ms TTFT</div></div>
-      <div class="metric-card"><div class="metric-label">Context Saturation (200k)</div><div class="metric-val" id="m-context">0.0%</div><div class="metric-sub" id="m-context-toks">0 / 200k tokens</div></div>
-      <div class="metric-card"><div class="metric-label">Agent Resilience</div><div class="metric-val" id="m-resilience" style="color:#58a6ff">100%</div><div class="metric-sub" id="m-error-rate">0.0% failure rate</div></div>
-    </section>
-
-    <!-- Tab 1: Traces Waterfall -->
-    <div id="tab-traces" class="tab-pane active">
-      <div class="panel-toolbar">
-        <input type="text" id="trace-search" class="search-input" placeholder="Search prompts, traces, tools, tags, projects...">
-        <select id="status-filter" class="select-input">
-          <option value="">All Statuses</option>
-          <option value="SUCCESS">Success Only</option>
-          <option value="ERROR">Errors Only</option>
-        </select>
-        <div class="filter-pills" id="filter-pills">
-          <button class="pill active" data-filter="all">All</button>
-          <button class="pill" data-filter="tool">With Tools</button>
-          <button class="pill" data-filter="cache">High Cache (&gt;80%)</button>
-          <button class="pill" data-filter="slow">Slow (&gt;3s)</button>
-        </div>
-        <button id="btn-export" class="btn btn-secondary">Export JSON</button>
-      </div>
-      <div class="waterfall-container" id="traces-list"><div class="empty-state">Loading traces...</div></div>
-    </div>
-
-    <!-- Tab 2: Sessions -->
-    <div id="tab-sessions" class="tab-pane">
-      <div class="table-container">
-        <table class="data-table">
-          <thead>
-            <tr><th>Session ID</th><th>Project</th><th>Turns</th><th>Total Cost</th><th>Tokens</th><th>Cache Hit %</th><th>Status</th><th>Updated</th></tr>
-          </thead>
-          <tbody id="sessions-tbody"><tr><td colspan="8" class="text-center">Loading sessions...</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- Tab 3: Tool Analytics -->
-    <div id="tab-analytics" class="tab-pane">
-      <div class="analytics-grid">
-        <div class="analytics-card">
-          <h3>Claude Code Tool Executions</h3>
-          <table class="data-table">
-            <thead><tr><th>Tool Name</th><th>Calls</th><th>Avg Latency</th><th>Errors</th></tr></thead>
-            <tbody id="tool-stats-tbody"><tr><td colspan="4" class="text-center">No tool data recorded</td></tr></tbody>
-          </table>
-        </div>
-        <div class="analytics-card">
-          <h3>Model Expenditure & Tokens</h3>
-          <table class="data-table">
-            <thead><tr><th>Model</th><th>Calls</th><th>Total Tokens</th><th>Cost (USD)</th></tr></thead>
-            <tbody id="model-stats-tbody"><tr><td colspan="4" class="text-center">No model data recorded</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab 4: Guide -->
-    <div id="tab-guide" class="tab-pane">
-      <div class="guide-container">
-        <h2>Claude Code Plugin Installation</h2>
-        <p>Install directly inside Claude Code with zero manual configuration:</p>
-        <div class="code-block"><pre><code># 1. Add marketplace repository (one-time)
-/plugin marketplace add sundaram2021/claude-code-observability-system
-
-# 2. Install agent-observability plugin
-/plugin install agent-observability</code></pre></div>
-        <h3>Slash Commands &amp; Inspection</h3>
-        <div class="code-block"><pre><code>/observe        # Checks observability daemon status &amp; telemetry summary
-/observe status # Shows real-time token usage, costs, and cache hit rate
-/observe open   # Opens dashboard at http://localhost:3456</code></pre></div>
-        <h3>Automated Zero-Config Lifecycle</h3>
-        <p style="font-size:13px;color:var(--text-muted);line-height:1.5">Auto-starts on Claude Code launch on <code>http://localhost:3456</code>, streams every user prompt, tool call, token cost, and prompt cache hit live, and gracefully saves traces to disk on exit.</p>
-      </div>
-    </div>
-  </main>
-
-  <!-- Span Detail Modal -->
-  <div id="span-modal" class="modal-overlay hidden">
-    <div class="modal-content">
-      <div class="modal-header"><h3 id="modal-title">Span Details</h3><button id="modal-close" class="btn-close">&times;</button></div>
-      <div class="modal-body" id="modal-body"></div>
-    </div>
-  </div>
-
-  <!-- Score Evaluation Modal -->
-  <div id="score-modal" class="modal-overlay hidden">
-    <div class="modal-content">
-      <div class="modal-header"><h3>Score Trace Evaluation</h3><button id="score-close" class="btn-close">&times;</button></div>
-      <div class="modal-body">
-        <form id="score-form">
-          <input type="hidden" id="score-trace-id">
-          <label for="score-name">Metric Name:</label>
-          <input type="text" id="score-name" class="input-area" value="quality" required>
-          <label for="score-value">Score Value (0.0 - 1.0):</label>
-          <input type="number" id="score-value" class="input-area" min="0" max="1" step="0.1" value="1.0" required>
-          <label for="score-comment">Comment (Optional):</label>
-          <textarea id="score-comment" rows="2" class="input-area" placeholder="e.g. Accurate reasoning and test fix"></textarea>
-          <div class="modal-actions"><button type="submit" class="btn btn-primary">Save Evaluation</button></div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- Agent Simulator Modal -->
-  <div id="sim-modal" class="modal-overlay hidden">
-    <div class="modal-content">
-      <div class="modal-header"><h3>Simulate Claude Code Agent Task</h3><button id="sim-close" class="btn-close">&times;</button></div>
-      <div class="modal-body">
-        <form id="sim-form">
-          <label for="sim-prompt">Agent Task Prompt:</label>
-          <textarea id="sim-prompt" rows="3" class="input-area">Run test suite and fix failing cases in trace_service.go</textarea>
-          <div class="form-row">
-            <label for="sim-model">Model:</label>
-            <select id="sim-model" class="select-input">
-              <option value="claude-3-7-sonnet">Claude 3.7 Sonnet</option>
-              <option value="claude-3-5-sonnet">Claude 3.5 Sonnet</option>
-              <option value="claude-3-5-haiku">Claude 3.5 Haiku</option>
-            </select>
-          </div>
-          <div class="modal-actions"><button type="submit" id="btn-run-sim" class="btn btn-primary">Execute Agent Task</button></div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <script src="js/api.js"></script>
-  <script src="js/state.js"></script>
-  <script src="js/metrics.js"></script>
-  <script src="js/waterfall.js"></script>
-  <script src="js/sessions.js"></script>
-  <script src="js/simulator.js"></script>
-  <script src="js/app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Claude Code · Observability</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <a href="#content" class="skip">Skip to content</a>
+    <aside>
+      <a class="brand" href="#overview"
+        ><img src="/mark.svg" width="36" height="36" alt="" />
+        <span>Claude Code<small>Observability</small></span>
+      </a>
+      <nav aria-label="Dashboard"></nav>
+      <div class="connection" role="status"><i></i><span>Connecting</span></div>
+    </aside>
+    <main id="content" tabindex="-1">
+      <header></header>
+      <div id="controls"></div>
+      <div id="view"><p>Connecting to the collector…</p></div>
+    </main>
+    <div id="notice" role="status"></div>
+  </body>
 </html>

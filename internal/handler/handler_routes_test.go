@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
@@ -18,14 +17,12 @@ func setupFullHandlerRouter() http.Handler {
 	traceSvc := service.NewTraceService(store, bus)
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
-	runner := agent.NewRunner(traceSvc, "", "claude-3-7-sonnet")
 
 	return handler.NewRouter(handler.RouterConfig{
 		TraceHandler:   handler.NewTraceHandler(traceSvc, store),
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(runner),
 		SSEHandler:     handler.NewSSEHandler(bus),
 	})
 }
@@ -86,37 +83,13 @@ func TestHandler_SessionAndAgentEndpoints(t *testing.T) {
 		t.Errorf("expected 404 for missing session, got %d", w.Code)
 	}
 
-	// 2. Agent run missing prompt
-	req = httptest.NewRequest(http.MethodPost, "/api/v1/agent/run", bytes.NewBufferString(`{"prompt":""}`))
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for missing prompt, got %d", w.Code)
-	}
-
-	// 3. Agent run malformed JSON
-	req = httptest.NewRequest(http.MethodPost, "/api/v1/agent/run", bytes.NewBufferString(`bad json`))
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for malformed json, got %d", w.Code)
-	}
-
-	// 4. Legacy Chat valid
-	chatBody := `{"message":"hello claude"}`
-	req = httptest.NewRequest(http.MethodPost, "/api/chat", bytes.NewBufferString(chatBody))
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Errorf("expected 200 OK for legacy chat, got %d", w.Code)
-	}
-
-	// 5. Legacy Chat empty message
-	req = httptest.NewRequest(http.MethodPost, "/api/chat", bytes.NewBufferString(`{"message":""}`))
-	w = httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("expected 400 for empty chat message, got %d", w.Code)
+	for _, path := range []string{"/api/v1/agent/run", "/api/chat"} {
+		req = httptest.NewRequest(http.MethodPost, path, nil)
+		w = httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != 404 && w.Code != 405 {
+			t.Errorf("unexpected response from removed endpoint %s: %d", path, w.Code)
+		}
 	}
 
 	// 6. CORS OPTIONS Preflight
@@ -164,3 +137,24 @@ func TestHandler_IngestEdgeCases(t *testing.T) {
 	}
 }
 
+func TestDashboardQueries(t *testing.T) {
+	router := setupFullHandlerRouter()
+	body := `{"id":"turn","userOutput":"large","spans":[{"kind":"TOOL","tool":{"name":"Read","output":"raw"}}]}`
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("POST", "/api/v1/traces", bytes.NewBufferString(body)))
+	if w.Code != 201 {
+		t.Fatal(w.Body)
+	}
+	for path, want := range map[string]string{
+		"/api/v1/traces?focus=tools&compact=1": `"Tools":1`,
+		"/api/v1/traces?focus=cache&compact=1": `"data":[]`,
+		"/api/v1/traces?focus=slow&compact=1":  `"data":[]`,
+		"/api/v1/metrics?window=mystery":       `unknown window`,
+	} {
+		w = httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if !bytes.Contains(w.Body.Bytes(), []byte(want)) || bytes.Contains(w.Body.Bytes(), []byte("raw")) || bytes.Contains(w.Body.Bytes(), []byte("large")) {
+			t.Fatal(path, w.Body)
+		}
+	}
+}

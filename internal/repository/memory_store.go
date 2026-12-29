@@ -1,142 +1,177 @@
 package repository
 
 import (
+	"container/list"
+	"slices"
 	"sync"
 
 	"github.com/claude-code/observability/internal/domain"
 )
 
-// MemoryStore provides low-footprint, in-memory bounded storage for traces and sessions.
+// Published trace and session pointers are immutable. Readers release the
+// index lock before filtering, walking trees or encoding a snapshot.
 type MemoryStore struct {
-	mu           sync.RWMutex
-	traces       *RingBuffer[*domain.Trace]
-	traceIndex   map[string]*domain.Trace
-	spanIndex    map[string]*domain.Span
-	sessions     map[string]*domain.Session
-	sessionOrder []string
-	maxSessions  int
+	mu                     sync.RWMutex
+	order                  list.List
+	traceIndex             map[string]*list.Element
+	spanIndex              map[string]*domain.Span
+	sessions               map[string]*domain.Session
+	sessionOrder           []string
+	members                map[string]map[string]*domain.Trace
+	maxSessions, maxTraces int
+	Changed                func()
 }
 
-// NewMemoryStore initializes a MemoryStore with configured capacity.
 func NewMemoryStore(maxTraces, maxSessions int) *MemoryStore {
-	store := &MemoryStore{
-		traceIndex:   make(map[string]*domain.Trace, maxTraces),
-		spanIndex:    make(map[string]*domain.Span, maxTraces*4),
-		sessions:     make(map[string]*domain.Session, maxSessions),
-		sessionOrder: make([]string, 0, maxSessions),
-		maxSessions:  maxSessions,
+	return &MemoryStore{
+		traceIndex: map[string]*list.Element{}, spanIndex: map[string]*domain.Span{},
+		sessions: map[string]*domain.Session{}, members: map[string]map[string]*domain.Trace{},
+		maxSessions: max(1, maxSessions), maxTraces: max(1, maxTraces),
 	}
-
-	store.traces = NewRingBuffer[*domain.Trace](maxTraces, func(evicted *domain.Trace) {
-		if evicted != nil {
-			delete(store.traceIndex, evicted.ID)
-			for _, s := range evicted.Spans {
-				delete(store.spanIndex, s.ID)
-			}
-		}
-	})
-
-	return store
 }
-
-// SaveTrace indexes and appends a trace to the bounded buffer.
-func (s *MemoryStore) SaveTrace(trace *domain.Trace) error {
-	if trace == nil || trace.ID == "" {
+func (s *MemoryStore) changed() {
+	if s.Changed != nil {
+		s.Changed()
+	}
+}
+func (s *MemoryStore) SaveTrace(t *domain.Trace) error {
+	if t == nil || t.ID == "" {
 		return ErrInvalid
 	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	_, exists := s.traceIndex[trace.ID]
-	s.traceIndex[trace.ID] = trace
-	for _, span := range trace.Spans {
-		s.spanIndex[span.ID] = span
+	node := s.traceIndex[t.ID]
+	replaced := node != nil
+	if replaced {
+		prev := node.Value.(*domain.Trace)
+		if prev.SessionID != t.SessionID {
+			return ErrInvalid
+		}
+		if len(prev.Scores) > 0 {
+			t.Scores = prev.Scores
+		}
+		s.unindex(prev)
+		node.Value = t
+	} else {
+		if s.order.Len() >= s.maxTraces {
+			s.remove(s.order.Back())
+		}
+		s.traceIndex[t.ID] = s.order.PushFront(t)
 	}
-	if !exists {
-		s.traces.Push(trace)
+	for _, p := range t.Spans {
+		s.spanIndex[p.ID] = p
 	}
-
-	if trace.SessionID != "" {
-		s.updateSessionUnderLock(trace)
+	if id := t.SessionID; id != "" {
+		if s.members[id] == nil {
+			s.members[id] = make(map[string]*domain.Trace)
+		}
+		s.members[id][t.ID] = t
+		if replaced || s.sessions[id] == nil && len(s.members[id]) > 1 {
+			s.rebuild(id)
+		} else {
+			s.updateSessionUnderLock(t)
+		}
 	}
-
+	s.changed()
 	return nil
 }
-
-// GetTrace retrieves a trace by ID.
+func (s *MemoryStore) unindex(t *domain.Trace) {
+	for _, p := range t.Spans {
+		if s.spanIndex[p.ID] == p {
+			delete(s.spanIndex, p.ID)
+		}
+	}
+}
+func (s *MemoryStore) remove(el *list.Element) {
+	t := el.Value.(*domain.Trace)
+	s.unindex(t)
+	s.order.Remove(el)
+	delete(s.traceIndex, t.ID)
+	if id := t.SessionID; id != "" {
+		delete(s.members[id], t.ID)
+		if len(s.members[id]) == 0 {
+			delete(s.members, id)
+			if _, ok := s.sessions[id]; ok {
+				delete(s.sessions, id)
+				s.sessionOrder = slices.DeleteFunc(s.sessionOrder, func(key string) bool { return key == id })
+			}
+		} else if s.sessions[id] != nil {
+			s.rebuild(id)
+		}
+	}
+}
 func (s *MemoryStore) GetTrace(id string) (*domain.Trace, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	trace, exists := s.traceIndex[id]
-	if !exists {
-		return nil, ErrNotFound
+	if el := s.traceIndex[id]; el != nil {
+		return el.Value.(*domain.Trace), nil
 	}
-	return trace, nil
+	return nil, ErrNotFound
 }
-
-// SaveSpan adds or updates a span in the index.
-func (s *MemoryStore) SaveSpan(span *domain.Span) error {
-	if span == nil || span.ID == "" {
-		return ErrInvalid
-	}
-
+func (s *MemoryStore) AttachScore(score *domain.Score) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	s.spanIndex[span.ID] = span
-	if trace, exists := s.traceIndex[span.TraceID]; exists {
-		found := false
-		for i, existing := range trace.Spans {
-			if existing.ID == span.ID {
-				trace.Spans[i] = span
-				found = true
-				break
-			}
+	if el := s.traceIndex[score.TraceID]; el != nil {
+		t := *el.Value.(*domain.Trace)
+		t.Scores = append(slices.Clone(t.Scores), score)
+		el.Value = &t
+		if t.SessionID != "" {
+			s.members[t.SessionID][t.ID] = &t
 		}
-		if !found {
-			trace.Spans = append(trace.Spans, span)
+		s.changed()
+	}
+}
+func (s *MemoryStore) SaveSpan(p *domain.Span) error {
+	if p == nil || p.ID == "" {
+		return ErrInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.spanIndex[p.ID] = p
+	if el := s.traceIndex[p.TraceID]; el != nil {
+		t := *el.Value.(*domain.Trace)
+		t.Spans = slices.Clone(t.Spans)
+		i := slices.IndexFunc(t.Spans, func(v *domain.Span) bool { return v.ID == p.ID })
+		if i < 0 {
+			t.Spans = append(t.Spans, p)
+		} else {
+			t.Spans[i] = p
 		}
+		el.Value = &t
+		if t.SessionID != "" {
+			s.members[t.SessionID][t.ID] = &t
+		}
+		s.changed()
 	}
 	return nil
 }
-
-// GetSpan retrieves a span by its ID.
 func (s *MemoryStore) GetSpan(id string) (*domain.Span, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	span, exists := s.spanIndex[id]
-	if !exists {
-		return nil, ErrNotFound
+	if p := s.spanIndex[id]; p != nil {
+		return p, nil
 	}
-	return span, nil
+	return nil, ErrNotFound
 }
-
-// Count returns the total number of traces stored.
-func (s *MemoryStore) Count() int {
-	return s.traces.Size()
-}
-
-// DeleteTrace removes a trace from the active index.
+func (s *MemoryStore) Count() int { s.mu.RLock(); defer s.mu.RUnlock(); return s.order.Len() }
 func (s *MemoryStore) DeleteTrace(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.traceIndex, id)
+	if el := s.traceIndex[id]; el != nil {
+		s.remove(el)
+		s.changed()
+	}
 	return nil
 }
-
-// Clear flushes all traces, spans, and sessions.
 func (s *MemoryStore) Clear() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	s.traces.Clear()
+	s.order.Init()
 	clear(s.traceIndex)
 	clear(s.spanIndex)
 	clear(s.sessions)
-	s.sessionOrder = s.sessionOrder[:0]
+	clear(s.members)
+	s.sessionOrder = nil
+	s.changed()
 	return nil
 }
-

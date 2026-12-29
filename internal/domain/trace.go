@@ -48,6 +48,10 @@ type ToolCall struct {
 
 // Span represents a single unit of work in Claude Code observability.
 type Span struct {
+	AgentID      string            `json:"agentId,omitempty"`
+	USInference  bool              `json:"usInference,omitempty"`
+	CostSource   string            `json:"costSource,omitempty"`
+	Priced       bool              `json:"priced,omitempty"`
 	ID           string            `json:"id"`
 	TraceID      string            `json:"traceId"`
 	ParentID     string            `json:"parentId,omitempty"`
@@ -73,6 +77,7 @@ type Span struct {
 
 // Trace represents an entire distributed trace or Claude Code turn.
 type Trace struct {
+	TurnKey              bool              `json:"turnKey,omitempty"`
 	ID                   string            `json:"id"`
 	SessionID            string            `json:"sessionId,omitempty"`
 	Project              string            `json:"project,omitempty"`
@@ -98,6 +103,7 @@ type Trace struct {
 	RootSpan             *Span             `json:"rootSpan,omitempty"`
 	Spans                []*Span           `json:"spans"`
 	TotalTokens          TokenUsage        `json:"totalTokens"`
+	Unpriced             int               `json:"unpriced,omitempty"`
 	TotalCost            float64           `json:"totalCost"`
 	Metadata             map[string]string `json:"metadata,omitempty"`
 }

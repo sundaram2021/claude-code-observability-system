@@ -1,182 +1,249 @@
-// Main Application Entrypoint & Tab Orchestrator
-const App = {
-  async init() {
-    this.setupTabs();
-    this.setupFilters();
-    this.setupModals();
-    Simulator.init();
+import { api, icon, options, command, empty, notify } from './ui.js'
+import { sessions, listSessions, learning, report } from './sessions.js'
+import { overview, analytics } from './usage.js'
+import { traces, trace } from './traces.js'
 
-    document.getElementById('btn-refresh').addEventListener('click', () => this.refreshAll());
-    document.getElementById('btn-clear').addEventListener('click', async () => {
-      if (confirm('Clear all recorded traces?')) {
-        await API.clearTraces();
-        await this.refreshAll();
-      }
-    });
+const $ = (selector) => document.querySelector(selector)
+const pages = {
+  overview: 'Overview',
+  sessions: 'Sessions',
+  traces: 'Traces',
+  analytics: 'Analytics',
+  learning: 'Learning',
+  setup: 'Setup guide',
+}
+const details = { session: 'Sessions', trace: 'Traces' }
+const names = { session: 'Session report', trace: 'Trace details' }
+const view = $('#view')
+const formats = {}
+const filters = { offset: 0, focus: '', search: '', status: '' }
+let page,
+  key,
+  controller,
+  range = 'all',
+  metric,
+  debounce,
+  pending,
+  busy = false,
+  queued = false
+$('nav').innerHTML = Object.entries(pages)
+  .map(([k, v]) => `<a href="#${k}">${icon(k)}${v}</a>`)
+  .join('')
 
-    const btnExport = document.getElementById('btn-export');
-    if (btnExport) {
-      btnExport.addEventListener('click', () => {
-        window.open('/api/v1/traces/export', '_blank');
-      });
+function setup() {
+  return `<section class="guide body"><h2>Connect a project</h2>
+    <p>From your plugin checkout in Bash, save the path and add its commands to this shell.</p>
+    ${command('export OBSERVER="$PWD" PATH="$PWD/bin:$PATH"')}
+    <p>Switch to the project you want to observe. Start Claude Code with the plugin enabled.</p>
+    ${command('claude --plugin-dir "$OBSERVER"')}
+    <p>Restart Claude Code once to load telemetry settings. Run a task. Hooks produce session reports, and the log exporter supplies traces, tokens and costs.</p>
+    <h2>Missing usage data?</h2><p>Check the collector in your terminal. With an existing exporter, route Claude Code OTLP JSON logs to <code>${location.origin}/v1/logs</code>.</p>
+    ${command('observe status')}
+    <h2>Local storage</h2><p>The collector strips prompt and tool content by default. To keep this dashboard available after Claude Code exits, start the collector before your next session.</p>
+    ${command('observe start')}</section>`
+}
+
+function route() {
+  clearTimeout(debounce)
+  const [name, arg = ''] = location.hash.slice(1).split('/')
+  page = Object.hasOwn(pages, name) || Object.hasOwn(names, name) ? name : 'overview'
+  try {
+    key = decodeURIComponent(arg)
+  } catch {
+    key = ''
+  }
+  Object.assign(filters, { offset: 0, focus: '', search: '', status: '' })
+  const title = pages[page] || names[page]
+  document.title = title + ' · Claude Code Observability'
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.hash === '#' + (details[page]?.toLowerCase() || page)) a.setAttribute('aria-current', 'page')
+    else a.removeAttribute('aria-current')
+  }
+  const ranged = page === 'overview' || page === 'analytics'
+  $('header').innerHTML =
+    `<h1>${details[page] ? `<a aria-label="Back to ${details[page]}" href="#${details[page].toLowerCase()}">${icon('back')}</a>` : ''}${title}</h1>
+    ${
+      ranged
+        ? `<div class="toolbar"><label class="range">${icon('calendar')}<select aria-label="Time range" id="range">${options({ '24h': 'Last 24 hours', '7d': 'Last 7 days', all: 'All history' }, range)}</select></label>
+    <a class="btn" href="/api/v1/traces/export" download title="Export all retained traces">${icon('export')} Export traces</a></div>`
+        : ''
+    }`
+  const traceList = page === 'traces'
+  $('#controls').innerHTML =
+    traceList || page === 'sessions'
+      ? `<div class="toolbar">
+    <label class="search">${icon('search')}<input type="search" aria-label="Search" placeholder="${traceList ? 'Search turns or sessions' : 'Search sessions or projects'}"></label>
+    ${traceList ? `<select id="status" aria-label="Status">${options({ '': 'All statuses', SUCCESS: 'Success', ERROR: 'Error' })}</select>` : ''}
+    <select id="focus" aria-label="Filter">${options(
+      traceList
+        ? { '': 'All turns', tools: 'With tools', slow: '3 s or longer', cache: 'High cache use' }
+        : { '': 'All sessions', active: 'Active', errors: 'Tool failures', issues: 'With findings' },
+    )}</select></div>`
+      : ''
+  view.replaceChildren()
+  window.scrollTo(0, 0)
+  refresh()
+}
+
+async function render(signal) {
+  const metrics = async () => (await api('metrics?window=' + range, { signal })).data
+  switch (page) {
+    case 'setup':
+      return setup()
+    case 'analytics':
+      return analytics(await metrics())
+    case 'traces':
+      return traces(key, filters, signal)
+    case 'trace':
+      return trace(key, signal)
+    case 'sessions':
+      return listSessions(await sessions(signal), filters)
+    case 'session':
+      return report(await sessions(signal), key)
+    case 'learning':
+      return learning(await api('coach', { signal }), key, formats)
+    case 'overview': {
+      const [m, v] = await Promise.all([metrics(), sessions(signal)])
+      return overview(m, v.rows, metric, range)
     }
+  }
+}
 
-    API.connectSSE(
-      () => this.refreshAll(),
-      (connected) => {
-        const pill = document.getElementById('live-indicator');
-        const status = document.getElementById('live-status');
-        if (connected) {
-          pill.classList.add('connected');
-          status.textContent = 'Live SSE';
-        } else {
-          pill.classList.remove('connected');
-          status.textContent = 'Reconnecting';
-        }
-      }
-    );
-
-    // Real-time fallback polling every 2.5s when page is visible
-    setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        this.refreshAll();
-      }
-    }, 2500);
-
-    await this.refreshAll();
-  },
-
-  setupTabs() {
-    document.querySelectorAll('.nav-tab').forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const targetId = tab.getAttribute('data-tab');
-        this.switchTab(targetId);
-      });
-    });
-  },
-
-  switchTab(targetId) {
-    document.querySelectorAll('.nav-tab').forEach((t) => {
-      t.classList.toggle('active', t.getAttribute('data-tab') === targetId);
-    });
-    document.querySelectorAll('.tab-pane').forEach((p) => {
-      p.classList.toggle('active', p.id === targetId);
-    });
-  },
-
-  setupFilters() {
-    const searchInput = document.getElementById('trace-search');
-    const statusSelect = document.getElementById('status-filter');
-
-    let debounceTimer;
-    const triggerSearch = () => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        this.loadTraces({
-          search: searchInput.value.trim(),
-          status: statusSelect.value,
-        });
-      }, 250);
-    };
-
-    searchInput.addEventListener('input', triggerSearch);
-    statusSelect.addEventListener('change', triggerSearch);
-
-    document.querySelectorAll('.filter-pills .pill').forEach((pill) => {
-      pill.addEventListener('click', () => {
-        document.querySelectorAll('.filter-pills .pill').forEach((p) => p.classList.remove('active'));
-        pill.classList.add('active');
-        this.filterTracesByPill(pill.getAttribute('data-filter'));
-      });
-    });
-  },
-
-  filterTracesByPill(filter) {
-    let list = State.traces || [];
-    if (filter === 'tool') {
-      list = list.filter((t) => (t.spans || []).some((s) => s.kind === 'TOOL' || s.tool));
-    } else if (filter === 'cache') {
-      list = list.filter((t) => {
-        const u = t.totalTokens;
-        return u && (u.cacheReadInputTokens / Math.max(u.inputTokens + u.cacheReadInputTokens, 1)) >= 0.8;
-      });
-    } else if (filter === 'slow') {
-      list = list.filter((t) => t.durationMs >= 3000);
+async function refresh(live = false) {
+  if (
+    live &&
+    (busy ||
+      document.hidden ||
+      view.querySelector('form:focus-within,select:focus,form input:valid:not(:placeholder-shown)'))
+  ) {
+    queued = true
+    return
+  }
+  queued = false
+  clearTimeout(pending)
+  pending = 0
+  controller?.abort()
+  controller = new AbortController()
+  const { signal } = controller
+  busy = true
+  try {
+    const html = await render(signal)
+    if (signal.aborted) return
+    const open = new Set([...view.querySelectorAll('details[open][data-id]')].map((d) => d.dataset.id))
+    const previous = view.querySelector('form')
+    view.innerHTML = html
+    if (previous && view.querySelector('form')) view.querySelector('form').replaceWith(previous)
+    for (const d of view.querySelectorAll('details[data-id]')) d.open = open.has(d.dataset.id)
+  } catch (e) {
+    if (signal.aborted) return
+    if (live && view.children.length) notify(e.message)
+    else
+      view.innerHTML = empty(
+        'Could not load this view',
+        e.message,
+        '<button id="retry">Try again</button>',
+      )
+  } finally {
+    if (!signal.aborted) {
+      busy = false
+      if (queued) schedule()
     }
-    WaterfallView.render(list);
-  },
+  }
+}
 
-  setupModals() {
-    const spanModal = document.getElementById('span-modal');
-    document.getElementById('modal-close').addEventListener('click', () => {
-      spanModal.classList.add('hidden');
-    });
-
-    const scoreModal = document.getElementById('score-modal');
-    const scoreClose = document.getElementById('score-close');
-    if (scoreClose) {
-      scoreClose.addEventListener('click', () => scoreModal.classList.add('hidden'));
+document.addEventListener('change', ({ target: t }) => {
+  if (t.id === 'range') range = t.value
+  else if (t.id === 'project') {
+    location.hash = 'learning/' + encodeURIComponent(t.value)
+    return
+  } else if (t.dataset.format) formats[t.dataset.format] = t.value
+  else if (['status', 'focus'].includes(t.id)) {
+    filters[t.id] = t.value
+    filters.offset = 0
+  } else return
+  refresh()
+})
+document.addEventListener('input', ({ target: t }) => {
+  if (t.type !== 'search') return
+  filters.search = t.value
+  filters.offset = 0
+  clearTimeout(debounce)
+  debounce = setTimeout(refresh, 160)
+})
+view.addEventListener('click', async (e) => {
+  const button = e.target.closest('button')
+  if (!button || button.form) return
+  try {
+    if (button.hasAttribute('data-copy')) {
+      await navigator.clipboard.writeText(button.previousElementSibling.textContent)
+      return notify('Command copied')
     }
-
-    const scoreForm = document.getElementById('score-form');
-    if (scoreForm) {
-      scoreForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const traceId = document.getElementById('score-trace-id').value;
-        const name = document.getElementById('score-name').value.trim();
-        const value = parseFloat(document.getElementById('score-value').value);
-        const comment = document.getElementById('score-comment').value.trim();
-
-        try {
-          await API.createScore({ traceId, name, value, comment });
-          scoreModal.classList.add('hidden');
-          await this.loadTraces();
-        } catch (err) {
-          alert('Failed to save score: ' + err.message);
-        }
-      });
+    if (button.id === 'clear') {
+      if (!confirm('Remove all retained traces? Session reports and project changes will remain.'))
+        return
+      await api('traces', { method: 'DELETE' })
+      notify('Stored traces cleared')
     }
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        spanModal.classList.add('hidden');
-        if (scoreModal) scoreModal.classList.add('hidden');
-        document.getElementById('sim-modal').classList.add('hidden');
-      }
-    });
-  },
-
-  async refreshAll() {
-    await Promise.all([this.loadTraces(), this.loadSessions(), this.loadMetrics()]);
-  },
-
-  async loadTraces(extraParams = {}) {
-    try {
-      const res = await API.getTraces(extraParams);
-      State.traces = res.data || [];
-      WaterfallView.render(State.traces);
-    } catch (err) {
-      console.error('Failed to load traces:', err);
+    if (button.dataset.metric) metric = button.dataset.metric
+    if (button.dataset.offset) {
+      filters.offset = Number(button.dataset.offset)
+      window.scrollTo(0, 0)
     }
-  },
+    refresh()
+  } catch (e) {
+    notify(e.message)
+  }
+})
+view.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const form = e.target
+  const data = Object.fromEntries(new FormData(form))
+  try {
+    await api('scores', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, value: Number(data.value), traceId: key }),
+    })
+    form.reset()
+    notify('Evaluation saved')
+    refresh()
+  } catch (e) {
+    notify(e.message)
+  }
+})
 
-  async loadSessions() {
-    try {
-      const res = await API.getSessions();
-      SessionsView.render(res.data || []);
-    } catch (err) {
-      console.error('Failed to load sessions:', err);
-    }
-  },
-
-  async loadMetrics() {
-    try {
-      const res = await API.getMetrics();
-      MetricsView.render(res.data);
-    } catch (err) {
-      console.error('Failed to load metrics:', err);
-    }
-  },
-};
-
-document.addEventListener('DOMContentLoaded', () => App.init());
+function schedule() {
+  if (page === 'setup' || pending) return
+  pending = setTimeout(() => {
+    pending = 0
+    refresh(true)
+  }, 750)
+}
+const stream = new EventSource('/api/v1/live')
+function connection(ok) {
+  $('.connection').classList.toggle('live', ok)
+  $('.connection span').textContent = ok ? 'Collector online' : 'Reconnecting…'
+}
+stream.onerror = () => connection(false)
+let firstConnection = true
+stream.addEventListener('connected', () => {
+  connection(true)
+  if (!firstConnection) schedule()
+  firstConnection = false
+})
+stream.addEventListener('TRACE_CREATED', schedule)
+stream.addEventListener('SESSION_ALERT', () => {
+  if (!['analytics', 'trace', 'traces'].includes(page)) schedule()
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && queued) schedule()
+})
+view.addEventListener('focusout', () => {
+  if (queued) schedule()
+})
+window.addEventListener('hashchange', route)
+$('.skip').onclick = (e) => {
+  e.preventDefault()
+  $('#content').focus()
+}
+route()

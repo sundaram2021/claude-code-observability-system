@@ -41,6 +41,7 @@ func ParseOTLPLogs(payload *OTLPLogsPayload) []*domain.Trace {
 					}
 					trace = &domain.Trace{
 						ID:        traceID,
+						TurnKey:   span.Metadata["prompt.id"] != "",
 						SessionID: span.SessionID,
 						Project:   project,
 						Name:      traceName,

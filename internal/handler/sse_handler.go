@@ -31,7 +31,6 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache, no-transform")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
 
 	events := h.bus.Subscribe()
 	defer h.bus.Unsubscribe(events)
@@ -54,6 +53,7 @@ func (h *SSEHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
+			ev.Trace = nil // browser refreshes the selected view only
 			bytes, err := json.Marshal(ev)
 			if err == nil {
 				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, string(bytes))

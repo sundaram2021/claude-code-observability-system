@@ -28,8 +28,13 @@ func IsRunning(port int) bool {
 }
 
 // StartBackground launches the observability server detached in background.
-func StartBackground(port int) error {
+func StartBackground(port int) error { return start(port, false) }
+func StartManaged(port int) error    { return start(port, true) }
+func start(port int, managed bool) error {
 	if IsRunning(port) {
+		if managed {
+			return nil
+		}
 		fmt.Printf("✓ Claude Code Observability is already running on http://localhost:%d\n", port)
 		return nil
 	}
@@ -41,9 +46,13 @@ func StartBackground(port int) error {
 
 	cmd := ExecCommand(exe)
 	cmd.Env = append(os.Environ(), fmt.Sprintf("PORT=%d", port))
+	if managed {
+		cmd.Env = append(cmd.Env, "OBS_MANAGED=1", "HOST=127.0.0.1")
+	}
 	cmd.Stdin = nil
 	logPath := filepath.Join(os.TempDir(), "claude-observability.log")
 	if logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {
+		defer logFile.Close()
 		cmd.Stdout = logFile
 		cmd.Stderr = logFile
 	} else {
@@ -58,9 +67,12 @@ func StartBackground(port int) error {
 	}
 
 	// Wait up to 1 second for port to be ready
-	for i := 0; i < 20; i++ {
-		time.Sleep(50 * time.Millisecond)
+	for i := 0; i < 200; i++ {
+		time.Sleep(5 * time.Millisecond)
 		if IsRunning(port) {
+			if managed {
+				return nil
+			}
 			fmt.Printf("✓ Started Claude Code Observability daemon on http://localhost:%d (PID %d)\n", port, cmd.Process.Pid)
 			return nil
 		}
@@ -127,14 +139,17 @@ func PrintStatus(port int) error {
 	fmt.Printf("========================================================\n")
 	fmt.Printf(" Status:       RUNNING\n")
 	fmt.Printf(" Total Traces: %d (Spans: %d)\n", m.TotalTraces, m.TotalSpans)
-	fmt.Printf(" Total Cost:   $%.4f (Saved $%.4f via prompt cache)\n", m.TotalCostUSD, m.TotalCacheSavingsUSD)
+	fmt.Printf(" Est. cost:    %s (Saved %s on cache reads)\n", domain.FormatUSD(m.TotalCostUSD), domain.FormatUSD(m.TotalCacheSavingsUSD))
+	if m.Unpriced > 0 {
+		fmt.Printf(" Excluded:     %d unpriced requests\n", m.Unpriced)
+	}
 	if m.CacheMultiplier > 0 {
 		fmt.Printf(" Cache ROI:    %.1fx dollar multiplier (Hit Rate: %.1f%%)\n", m.CacheMultiplier, m.CacheHitRate)
 	} else {
 		fmt.Printf(" Cache Hit %%:  %.1f%%\n", m.CacheHitRate)
 	}
 	fmt.Printf(" TTFT & Speed: %.0fms TTFT (%.1f tok/s)\n", m.AvgTTFTMs, m.AvgTokensPerSec)
-	fmt.Printf(" Context Sat:  %.1f%% of 200k limit\n", m.AvgContextSaturation)
+	fmt.Printf(" Context Sat:  %.1f%% peak\n", m.AvgContextSaturation)
 	fmt.Printf(" Avg Latency:  %.0fms (P95: %.0fms)\n", m.AvgLatencyMs, m.P95LatencyMs)
 	fmt.Printf(" Resilience:   %.1f%% self-correction (Error Rate: %.1f%%)\n", m.SelfCorrectionRate, m.ErrorRate)
 	fmt.Printf("========================================================\n")

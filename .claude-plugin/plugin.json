@@ -1,7 +1,8 @@
 {
   "name": "agent-observability",
-  "description": "Real-time local observability dashboard and waterfall traces for Claude Code. Monitors tokens, latency, prompt cache ROI, context saturation, and tool execution.",
-  "version": "1.0.6",
+  "description": "Local Claude Code session reports, live retry and budget warnings, test verification and approval-based project rules.",
+  "version": "1.1.1",
+  "network": { "hosts": ["127.0.0.1", "localhost"] },
   "author": {
     "name": "Sundaram Kumar Jha",
     "email": "jhasundarm@gmail.com"

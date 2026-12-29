@@ -1,285 +1,159 @@
-<div align="center">
+# Claude Code Observability
 
-# 🔭 Claude Code Observability
-### *The Open-Source Tracing, Cost Intelligence & Telemetry Engine for Claude Code*
+See which tools failed, what a session cost, and whether Claude ran tests after its last edit. When the same problem keeps happening, review a project rule and track what happens in later sessions.
 
-[![Go Version](https://img.shields.io/badge/go-1.23+-00ADD8.svg?style=flat-square&logo=go)](https://golang.org)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Test Coverage](https://img.shields.io/badge/coverage-91.1%25-brightgreen.svg?style=flat-square)](file:///c:/Desktop/observability-system)
-[![Binary Size](https://img.shields.io/badge/binary-6.6MB-success.svg?style=flat-square)](#performance--footprint)
-[![RAM Usage](https://img.shields.io/badge/RAM-%3C15MB-orange.svg?style=flat-square)](#performance--footprint)
-[![Zero Cloud](https://img.shields.io/badge/local--first-100%25-blueviolet.svg?style=flat-square)](#why-claude-code-observability)
+**Claude Code only** · **Local Go collector** · **No database** · **No extra model requests for monitoring**
 
-**A high-performance, local-first alternative to Langfuse built specifically for Anthropic's Claude Code CLI.**  
-Trace multi-turn agent sessions, inspect tool execution trees (`bash`, `file_edit`, `glob`), track prompt cache savings, evaluate runs with qualitative scores, and visualize everything in an embedded real-time web dashboard.
+[Installation](#installation) · [Pricing](#model-pricing) · [Learning](#learning) · [Benchmarks](#benchmarks) · [Data and privacy](#data-and-privacy)
 
-[Features](#-key-features) • [Quickstart](#-quickstart) • [Claude Code Integration](#-claude-code-native-integration) • [Architecture](#-architecture) • [API Reference](#-api-reference)
+![Live Claude Code session starts, measured durations and a session report in the local dashboard](docs/claude-code.gif)
 
----
+*Recorded in Chromium during an actual Claude Code CLI load test. The built-in `/cost` command exercises session hooks locally and uses zero model tokens. The recording shows those hooks as they arrive.*
 
-</div>
+## Installation
 
-## UI Demo
-<img width="1915" height="908" alt="image" src="https://github.com/user-attachments/assets/1346a07b-f098-4320-8416-fce9a9a0c293" />
-<img width="1916" height="518" alt="image" src="https://github.com/user-attachments/assets/01ac9379-2728-4c6b-82da-ee6efe4d55c3" />
-<img width="1917" height="825" alt="image" src="https://github.com/user-attachments/assets/5b8822dd-d7be-415e-96e6-79417cce4d0e" />
+You need [Claude Code](https://code.claude.com/docs/en/setup), Git and Bash. On Windows x64, install [Git for Windows](https://git-scm.com/download/win) for Git Bash. You can run the install commands from PowerShell. Linux and macOS support x64 and ARM64. The [native binaries](docs/checksums.sha256) are included. Go and Python are only needed for development.
 
+### 1. Install the plugin
 
-## 💡 Why Claude Code Observability?
+Choose one installation method. The marketplace uses the repository’s default branch. **To try [PR #2](https://github.com/sundaram2021/claude-code-observability-system/pull/2) before merge, use the checkout instructions below.**
 
-Anthropic's **Claude Code** is one of the most capable agentic coding tools in developer workflows. However, running autonomous agents locally introduces new challenges:
-- **Token Runaways & Cost Blindness**: Multi-turn prompts and subagent task loops can consume millions of tokens before you notice.
-- **Prompt Cache Invisibility**: Anthropic provides massive prompt cache discounts (up to 90%), but developers rarely know how much they actually saved.
-- **Tool Execution Black Box**: When Claude runs `bash`, modifies files, or chains tools, debugging failures across deep agent trees is cumbersome.
-- **Privacy & Cloud Vendor Lock-In**: Sending proprietary source code traces to third-party SaaS observability vendors introduces compliance and data exfiltration concerns.
-
-**Claude Code Observability** solves this with a **single, dependency-free binary** written in pure Golang. It boots in under 10ms, consumes less than 15MB of RAM, and runs 100% locally on your machine with zero external databases or telemetry cloud accounts required.
-
----
-
-## ⚡ Key Features
-
-| Capability | Description |
-|---|---|
-| 🌲 **Trace Waterfall & Spans** | Complete visualization of agent turns, nested sub-calls, tool inputs/outputs, and LLM generations. |
-| 💰 **Prompt Cache Economics** | Live calculation of input, output, and cache-read tokens with exact Anthropic USD pricing and prompt cache savings. |
-| 🛠️ **Deep Tool Call Inspection** | Syntax-highlighted inputs, outputs, and exit codes for `bash`, `file_edit`, `glob`, `read_file`, and custom tools. |
-| ⭐ **Langfuse-Compatible Scores** | Rate agent runs with qualitative scores (1-5 stars, pass/fail, commentary) for benchmarking and RLHF datasets. |
-| 📦 **Multi-Protocol Ingestion** | Drop-in support for OpenTelemetry OTLP (`/v1/traces`, `/v1/logs`, `/v1/metrics`), Claude hooks (`/api/v1/events`), and Langfuse batch SDK payloads (`/api/public/ingestion`). |
-| ⚡ **Sub-10ms Startup & <15MB RAM** | Bounded circular ring buffers with zero garbage collection overhead and zero external databases (no PostgreSQL or ClickHouse needed). |
-| 🖥️ **Embedded Real-Time UI** | Zero npm or Node.js runtime required; a lightweight HTML5/SSE dashboard is baked directly into the Go binary. |
-| 📥 **One-Click Dataset Export** | Export recorded traces, sessions, and evaluation scores directly into standard JSON datasets. |
-
----
-
-## 🚀 Installation (Claude Code Plugin)
-
-Install in seconds directly into Claude Code:
-
-### Option 1: In Terminal (Recommended)
-```bash
-# 1. Add this repository as a marketplace (one-time)
+```sh
 claude plugin marketplace add sundaram2021/claude-code-observability-system
-
-# 2. Install the plugin
-claude plugin install agent-observability
+claude plugin install agent-observability@agent-observability-marketplace
+claude plugin list
 ```
 
-### Option 2: Inside Any Claude Code Session
-```text
-/plugin marketplace add sundaram2021/claude-code-observability-system
-/plugin install agent-observability
+<details>
+<summary>Install from a checkout or try the PR</summary>
 
-# Or in one step:
-/plugin install agent-observability --marketplace sundaram2021/claude-code-observability-system
+These commands work in Bash and PowerShell. After the PR merges, omit `--branch feature/claude-learning-loop`.
+
+```sh
+git clone --depth 1 --branch feature/claude-learning-loop https://github.com/sundaram2021/claude-code-observability-system.git
+claude plugin marketplace add ./claude-code-observability-system
+claude plugin install agent-observability@agent-observability-marketplace
+claude plugin list
 ```
 
-> **Zero Configuration & Seamless Lifecycle**:
-> - ⚡ **Auto-Start**: Whenever you launch Claude Code, the backend server quietly starts on `http://localhost:3456`.
-> - 🛑 **Auto-Stop**: When you exit Claude Code (`/exit` or Ctrl+C), the server terminates automatically, freeing port 3456 and all memory.
-> - 📦 **Direct Bundling**: Precompiled native binaries for Windows (`x64`), macOS (`Apple Silicon` & `Intel`), and Linux (`x64`) are bundled directly—no Go or compiler toolchain needed.
-> - ⚙️ **Auto-Configuration**: The plugin automatically configures your OpenTelemetry environment in `~/.claude/settings.json` on first run.
-
----
-
-## 🛠️ Standalone Binary Quickstart (Optional)
-
-### 1. Download or Build the Binary
+Keep the checkout in place. To use the optional `observe` terminal commands, run this from its root in Bash or Git Bash.
 
 ```bash
-# Clone the repository
-git clone https://github.com/sundaram2021/claude-code-observability-system.git
-cd claude-code-observability-system
-
-# Build optimized single binary (6.6MB)
-go build -ldflags "-s -w" -o bin/server.exe ./cmd/server
+export PATH="$PWD/bin:$PATH"
 ```
 
-### 2. Start the Daemon
+For a single session without a marketplace install, use `claude --plugin-dir /absolute/path/to/claude-code-observability-system` from your project. Avoid loading a second copy alongside an installed plugin.
 
-```bash
-# Start in the background (detached)
-./bin/server.exe start
+</details>
 
-# Check real-time status and metrics
-./bin/server.exe status
+### 2. Start Claude Code
 
-# Open the embedded dashboard in your browser
-./bin/server.exe open
+Check that `agent-observability` is enabled in the list. From a project you trust, start `claude`. On first launch, the session hook adds local telemetry settings to `~/.claude/settings.json`. **Exit and restart Claude Code once** to load the exporter. If you use `--plugin-dir`, repeat the same command.
+
+### 3. Verify it
+
+Keep Claude Code open and visit [127.0.0.1:3456](http://127.0.0.1:3456). Open **Sessions** to see the new session. The built-in `/cost` command works without spending model credits. During your next real task, compare its totals with **Analytics** after the logs arrive. A hooks-only session can have zero tokens. Monitoring adds no model calls.
+
+<details>
+<summary>Update, troubleshoot or uninstall</summary>
+
+For a GitHub marketplace install, update the catalog and plugin, then restart Claude Code. For a local marketplace, update your checkout first with `git pull --ff-only`.
+
+```sh
+claude plugin marketplace update agent-observability-marketplace
+claude plugin update agent-observability@agent-observability-marketplace
 ```
 
----
+- **No dashboard** — check `claude plugin list`, confirm Bash is available and keep a session open. If port 3456 is occupied, choose a free `PORT` before first launch.
+- **Tools appear without tokens** — restart Claude Code. If another exporter is configured, forward its OTLP HTTP/JSON logs to `http://127.0.0.1:3456/v1/logs`. Set `OBS_CONFIGURE=0` before launching Claude Code to manage telemetry yourself.
+- **Remove** — close your sessions and run the commands below. If you used only `--plugin-dir`, omit that flag on future launches.
 
-## 🔌 Claude Code Native Integration
-
-### Automatic Telemetry Configuration
-
-> **Note**: If you installed via the Claude Code Plugin, this configuration is applied **automatically** by the `SessionStart` lifecycle hook.
-
-If you are running the standalone binary manually without the plugin, add the following to `~/.claude/settings.json`:
-```json
-{
-  "env": {
-    "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-    "OTEL_METRICS_EXPORTER": "otlp",
-    "OTEL_LOGS_EXPORTER": "otlp",
-    "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:3456",
-    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "http://localhost:3456/v1/traces"
-  }
-}
+```sh
+claude plugin uninstall agent-observability@agent-observability-marketplace
+claude plugin marketplace remove agent-observability-marketplace
 ```
 
-Now, simply start Claude Code in any terminal:
-```bash
-claude
-```
-Every tool execution, LLM turn, token metric, and cache hit will stream live to `http://localhost:3456`!
+Uninstall leaves history and telemetry settings in place. If you no longer use the local exporter, restore the previous values of `CLAUDE_CODE_ENABLE_TELEMETRY`, `OTEL_LOGS_EXPORTER`, `OTEL_EXPORTER_OTLP_LOGS_PROTOCOL`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` and `OTEL_LOGS_EXPORT_INTERVAL` in your Claude settings. Remove only entries added by this plugin.
 
----
+</details>
 
-### Native Slash Command (`/observe`)
+## What to look for
 
-The repository includes a ready-to-use Claude Code custom command in [`.claude/commands/observe.md`](file:///.claude/commands/observe.md). Inside any Claude Code conversation, you can type:
+| Question | Where to look |
+|---|---|
+| Did Claude get stuck? | **Sessions** shows failures and repeated reads or commands. After two identical failures, a hook gives Claude a corrective hint. |
+| What took so long? | **Traces** lets you filter turns, inspect the timing of individual model and tool calls, score results and export matching traces. |
+| Where did the tokens go? | **Analytics** breaks down usage by model, prompt caching and tool. Open a session to check the largest tagged subagent. |
+| Did the fix help? | **Learning** compares eligible sessions with and without a project change. |
 
-```text
-/observe
-```
+## Learning
 
-* **`/observe`** — Verifies or starts the background daemon and opens the live dashboard.
-* **`/observe status`** — Displays token counts, prompt cache savings, and tool success rates inside the CLI.
-* **`/observe open`** — Launches or refocuses `http://localhost:3456` in your default browser.
-* **`/observe export`** — Exports traces and scores to a JSON dataset.
+1. Run Claude Code in the same project directory across sessions. Two sessions with the same issue make it eligible for a suggestion.
+2. Open **Learning** and review the affected sessions. For missing test evidence, preview the proposed verification hook from the project directory.
 
----
+   ```bash
+   observe learn list
+   observe learn preview verify hook
+   ```
 
-## 🏛️ Architecture & Clean Design
+3. To accept it, run `observe learn apply verify hook` and type `approve verify` in the terminal. The dashboard cannot write project files.
+4. In later sessions the hook requests one follow-up if Claude tries to finish after a code edit without a recorded test pass. Compare the counts in **Learning**. Each session counts once.
 
-The system is engineered according to **SOLID**, **DRY**, and **YAGNI** principles with a strict rule that **no single source file exceeds 200 lines of code**.
+Rules append a marked instruction to `CLAUDE.md`. Skills live in `.claude/skills/observe-ID/`. Verification also supports a `.claude/observe-verify` marker or a reviewable `.claude/observe-test.sh` script. Remove the generated section or file to undo a change. The plugin never runs the generated script on its own.
 
-```mermaid
-flowchart TD
-    subgraph Emitters ["Claude Code & LLM Ecosystem"]
-        direction TB
-        CLI["Claude Code CLI\n(Native OTel Exporter)"]
-        HOOKS["Claude Hooks\n(pre/post tool events)"]
-        SDK["Langfuse SDKs\n(Python, TS, Go)"]
-        CMD["/observe Native Command"]
-    end
+## Model pricing
 
-    subgraph Core ["Observability Engine (Golang Core)"]
-        direction TB
-        ROUTER["HTTP Mux Router & SSE Broker"]
-        
-        subgraph Ingestion ["Ingestion Gateways"]
-            OTLP["OTLP Receiver\n/v1/traces, /v1/logs, /v1/metrics"]
-            CLAUDE_IN["Claude Event Receiver\n/api/v1/events"]
-            LF_IN["Langfuse Ingest\n/api/public/ingestion"]
-        end
+Use your usual Claude Code model. Each request uses Claude’s decimal USD estimate first, then its rounded microdollar value. If both are missing, the plugin estimates token cost from [Anthropic’s published prices](https://platform.claude.com/docs/en/about-claude/pricing). Open a request in **Traces** to see which source was used.
 
-        subgraph Memory ["In-Memory Storage Layer"]
-            STORE[("Trace & Session Store\nBounded RingBuffer[T]")]
-            SCORE_STORE[("Evaluation Score Store\nConcurrent Map")]
-        end
+- The [pricing checks](docs/verification.md#model-pricing-and-installation) cover **23 published models** across Haiku, Sonnet, Opus, Fable and Mythos. They include cache reads, both cache write lifetimes, supported fast mode rates and Haiku 5.5’s long prompts.
+- An unresolved model without a reported price is marked **Unpriced** and excluded from spend. Provider charges, discounts and subscription limits can differ from these estimates.
+- A [live Windows check](docs/verification.md#haiku-55-accuracy) matched one successful Read and 5,231 tokens. A regression test now catches the original $0.000000665 rounding difference.
 
-        subgraph Services ["Domain Services"]
-            METRICS_SVC["Cost & Cache Intelligence"]
-            EVAL_SVC["Scores & Evaluation Engine"]
-            EXPORT_SVC["Dataset JSON Serializer"]
-        end
-    end
+## Benchmarks
 
-    subgraph UI ["Embedded Web Dashboard"]
-        WEB["Single-Page Dashboard\n(HTML5 / CSS / Real-Time SSE)"]
-    end
+Measured on Linux x64 with plugin 1.1.1, Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
 
-    CLI -->|OTLP HTTP/JSON| OTLP
-    HOOKS -->|JSON Events| CLAUDE_IN
-    SDK -->|Batch JSON| LF_IN
-    CMD -->|CLI Controller| ROUTER
+| Workload | Result | Median | p95 |
+|---|---|---:|---:|
+| 1,024 Claude Code `/cost` sessions, 16 parallel | 1,024 starts and 1,024 ends | 665 ms | 991 ms |
+| 2,048 tool hooks, 32 parallel sessions | 2,048 recorded | 43.13 ms | 82.38 ms |
 
-    OTLP --> STORE
-    CLAUDE_IN --> STORE
-    LF_IN --> STORE
-    LF_IN --> SCORE_STORE
+During the CLI run the collector used **14.55 MiB peak RSS** and **2.15 CPU seconds** over 43.37 seconds. These figures exclude Claude Code, shell processes and the browser. No live model inference was involved.
 
-    STORE --> METRICS_SVC
-    SCORE_STORE --> EVAL_SVC
-    STORE --> EXPORT_SVC
+### Collector throughput
 
-    ROUTER -->|SSE Stream /api/v1/live| WEB
-    METRICS_SVC -->|REST /api/v1/metrics| WEB
-    EVAL_SVC -->|REST /api/v1/scores| WEB
-```
+The HTTP driver sends generated OTLP and hook requests to an isolated collector. It checks response codes and reconciles final counts. These rates measure ingestion only.
 
----
+| Clients | Requests | Failures | Requests/s | p95 | Peak RSS¹ |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 3,000,000 | 0 | 37,843 | 4.98 ms | 24.54 MiB |
+| 128 | 1,000,000 | 0 | 39,439 | 9.22 ms | 25.75 MiB |
+| 512 | 200,000 | 0 | 11,842 | 101.26 ms | 39.72 MiB |
 
-## 📊 Feature Comparison: Claude Code Observability vs. Langfuse
+¹ Collector memory sampled every 10 ms. At 512 clients, throughput dropped and tail latency rose. Session retention was raised to 600 for that run.
 
-| Feature | Claude Code Observability | Langfuse (Self-Hosted) |
+[Full report, raw results and reproduction commands](docs/verification.md)
+
+## Data and privacy
+
+The collector listens on loopback. Raw prompts, assistant text and tool inputs and outputs are removed by default. Technical IDs, model and tool names, and any evaluation notes you enter can remain. Review exports before sharing.
+
+| Setting | Default | Purpose |
 |---|---|---|
-| **Language & Runtime** | Pure Go (Single 6.6MB binary) | Node.js / Next.js / Python |
-| **Dependencies** | **Zero** (Zero external databases) | PostgreSQL, ClickHouse, Redis, MinIO |
-| **Startup Time** | **< 10 ms** | 30 - 60 seconds (Docker compose) |
-| **RAM Consumption** | **< 15 MB** | 1.5 GB - 4 GB |
-| **Claude Code `/observe`** | **Native Built-in** | Manual setup / proxy |
-| **Prompt Cache Economics** | **First-Class** (Exact Anthropic pricing) | Basic token counting |
-| **OTLP Support** | Native `/v1/traces`, `/v1/logs`, `/v1/metrics` | Via OpenTelemetry collector |
-| **Langfuse Batch SDK API** | Drop-in compatible (`/api/public/ingestion`) | Native |
-| **Qualitative Evaluations** | Built-in Scores & Annotation Modal | Built-in |
-| **Data Privacy** | 100% Local on developer's machine | Self-hosted or Cloud SaaS |
+| `OBS_BUDGET_USD` / `OBS_BUDGET_TOKENS` | Off | Advisory warnings at 80% and 100% |
+| `OBS_AGENT_TOKENS` | 50,000 | Warn on a large subagent request total |
+| `OBS_CONTEXT_TOKENS` | 200,000 | Fallback when logs omit the context limit |
+| `MAX_TRACES` / `MAX_SESSIONS` | 1,000 / 200 | Limit retained turns and session reports |
+| `OBS_CAPTURE_CONTENT` | 0 | Set to 1 to retain content supplied by the exporter |
+| `PORT` | 3456 | Local dashboard and collector port |
 
----
+The plugin preserves a different exporter destination. Verification can miss external tests and custom commands.
 
-## 📡 API Reference
+<details>
+<summary>Lifecycle, storage and cleanup</summary>
 
-### Ingestion Endpoints
-- `POST /v1/traces` — OpenTelemetry OTLP/HTTP traces payload.
-- `POST /v1/logs` — OpenTelemetry OTLP/HTTP logs payload.
-- `POST /v1/metrics` — OpenTelemetry OTLP/HTTP metrics payload.
-- `POST /api/v1/events` — Native Claude Code hook event format.
-- `POST /api/public/ingestion` — Langfuse SDK batch ingestion format.
+Overlapping sessions share a collector. It waits six seconds after the last session exits. Run `observe start` before opening Claude Code to keep the dashboard available, `observe status` to inspect it, and `observe stop` to exit.
 
-### Query & Management Endpoints
-- `GET /api/v1/traces` — List traces with filtering (`search`, `status`, `sessionId`, `limit`).
-- `GET /api/v1/traces/{id}` — Fetch detailed trace with full span hierarchy.
-- `DELETE /api/v1/traces` — Clear in-memory trace buffer.
-- `GET /api/v1/sessions` — List grouped user sessions and turns.
-- `GET /api/v1/metrics` — Real-time metrics (tokens, costs, cache savings, latency, error rates).
-- `POST /api/v1/scores` — Create a qualitative score/evaluation for a trace.
-- `GET /api/v1/scores` — Retrieve all scores.
-- `GET /api/v1/traces/export` — Export entire database as downloadable JSON dataset.
-- `GET /api/v1/live` — Server-Sent Events (SSE) stream for real-time dashboard updates.
+History lives in `CLAUDE_CONFIG_DIR` (normally `~/.claude`). Changes are saved every two seconds and flushed on graceful shutdown. A crash can lose recent events. **Clear stored traces** clears the trace history in `observability_traces_v2.json`. To remove learning history, stop the collector and remove `observability_reports.json`. Older `observability_traces.json` files are left untouched.
 
----
-
-## 🧪 Testing & Verification
-
-The project includes unit, repository, and end-to-end integration tests:
-
-```bash
-# Run all tests with coverage
-go test -v -cover ./...
-
-# Package test coverage highlights:
-# internal/domain:       100.0%
-# internal/config:       100.0%
-# web:                   100.0%
-# internal/agent:         98.3%
-# internal/repository:    95.4%
-# internal/service:       94.2%
-# internal/handler:       91.1%
-# internal/ingestion:     90.5%
-```
-
----
-
-## 👤 Author & Maintainer
-
-**Sundaram Kumar Jha** ([jhasundarm@gmail.com](mailto:jhasundarm@gmail.com))
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+</details>

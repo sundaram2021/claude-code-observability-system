@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/cli"
 	"github.com/claude-code/observability/internal/config"
+	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
@@ -28,42 +28,41 @@ func BuildServer(cfg *config.Config) *http.Server {
 
 // BuildServerWithShutdown constructs the server with an optional shutdown hook and returns its EventBus.
 func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventBus) {
-	debug.SetGCPercent(20)
-	debug.SetMemoryLimit(12 * 1024 * 1024)
+	srv, bus, _ := build(cfg, onShutdown)
+	return srv, bus
+}
+func build(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventBus, func()) {
+	debug.SetMemoryLimit(32 << 20)
 
 	store := repository.NewMemoryStore(cfg.MaxTraces, cfg.MaxSessions)
-	if loaded, _ := repository.LoadFromFile(store, ""); loaded > 0 {
-		log.Printf("Loaded %d traces from disk", loaded)
-	}
+	engine, dirty, flush := history(cfg, store)
 	scoreStore := repository.NewScoreStore(cfg.MaxTraces)
 
 	eventBus := service.NewEventBus()
 	traceSvc := service.NewTraceService(store, eventBus)
-	traceSvc.SetPersistencePath(repository.DefaultTraceFilePath())
+	if os.Getenv("OBS_CAPTURE_CONTENT") != "1" {
+		traceSvc.MetadataOnly()
+	}
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
 	scoreSvc := service.NewScoreService(scoreStore, store)
 
-	runner := agent.NewRunner(traceSvc, cfg.AnthropicAPIKey, cfg.DefaultModel)
-
-	wrappedShutdown := func() {
-		_ = repository.SaveToFile(store, "")
-		if onShutdown != nil {
-			onShutdown()
-		}
+	observer := &handler.CoachHandler{Engine: engine, Bus: eventBus, Dirty: dirty}
+	if os.Getenv("OBS_MANAGED") == "1" {
+		observer.Shutdown = onShutdown
 	}
-
+	ingest := handler.NewIngestHandler(traceSvc)
+	ingest.Observe = func(p *domain.Span) { engine.Observe(p); dirty() }
 	router := handler.NewRouter(handler.RouterConfig{
 		TraceHandler:   handler.NewTraceHandler(traceSvc, store),
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		ScoreHandler:   handler.NewScoreHandler(scoreSvc),
 		ExportHandler:  handler.NewExportHandler(traceSvc),
-		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(runner),
-		SSEHandler:     handler.NewSSEHandler(eventBus),
-		StaticFS:       web.GetFileSystem(),
-		OnShutdown:     wrappedShutdown,
+		IngestHandler:  ingest, Coach: observer,
+		SSEHandler: handler.NewSSEHandler(eventBus),
+		StaticFS:   web.GetFileSystem(),
+		OnShutdown: onShutdown,
 	})
 
 	srv := &http.Server{
@@ -73,7 +72,7 @@ func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Serve
 		ReadTimeout:       cfg.ReadTimeout,
 		WriteTimeout:      0, // Streaming SSE / live events require zero write deadline
 	}
-	return srv, eventBus
+	return srv, eventBus, flush
 }
 
 func main() {
@@ -81,6 +80,14 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
+		case "hook":
+			runHook(cfg.Port)
+			return
+		case "learn":
+			if err := learn(cfg, os.Args[2:]); err != nil {
+				log.Fatal(err)
+			}
+			return
 		case "start":
 			if err := cli.StartBackground(cfg.Port); err != nil {
 				log.Fatalf("Failed to start daemon: %v", err)
@@ -101,13 +108,16 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 
-	srv, _ := BuildServerWithShutdown(cfg, func() {
-		quit <- os.Interrupt
+	srv, _, flush := build(cfg, func() {
+		select {
+		case quit <- os.Interrupt:
+		default:
+		}
 	})
 
 	go func() {
 		log.Printf("==========================================================")
-		log.Printf(" Claude Code Observability (Langfuse for Claude Code)")
+		log.Printf(" Claude Code Observability")
 		log.Printf(" Dashboard UI: http://localhost:%d", cfg.Port)
 		log.Printf("==========================================================")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
@@ -121,5 +131,6 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+	flush()
 	log.Println("Server exited cleanly.")
 }

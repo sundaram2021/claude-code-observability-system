@@ -11,13 +11,25 @@ type ToolUsageStat struct {
 // ModelUsageStat tracks usage and expenditure per LLM model.
 type ModelUsageStat struct {
 	Model       string  `json:"model"`
+	Unpriced    int     `json:"unpriced,omitempty"`
 	Calls       int     `json:"calls"`
 	CostUSD     float64 `json:"costUsd"`
 	TotalTokens int     `json:"totalTokens"`
 }
 
+// Activity is a bounded time series. Empty buckets are genuine zeroes.
+type Activity struct {
+	Start  int64     `json:"start"`
+	Width  int64     `json:"width"`
+	Tools  []int     `json:"tools"`
+	Tokens []int     `json:"tokens"`
+	Spend  []float64 `json:"spend"`
+}
+
 // SystemMetrics aggregates overall platform statistics for Claude Code observability.
 type SystemMetrics struct {
+	Activity             *Activity        `json:"activity,omitempty"`
+	Unpriced             int              `json:"unpriced"`
 	TotalTraces          int              `json:"totalTraces"`
 	TotalSpans           int              `json:"totalSpans"`
 	TotalSessions        int              `json:"totalSessions"`
@@ -41,9 +53,17 @@ type SystemMetrics struct {
 	Models               []ModelUsageStat `json:"models"`
 }
 
+// Unpriced separates missing estimates from an explicit zero-dollar response.
+func (s *Span) Unpriced() bool {
+	return s.Kind == SpanKindGeneration && s.Tokens.TotalTokens > 0 && s.CostUSD == 0 && !s.Priced
+}
+
 // AddSpan incorporates a single span into running metrics.
 func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.TotalSpans++
+	if s.Unpriced() {
+		sm.Unpriced++
+	}
 	sm.Tokens.InputTokens += s.Tokens.InputTokens
 	sm.Tokens.OutputTokens += s.Tokens.OutputTokens
 	sm.Tokens.CacheReadInputTokens += s.Tokens.CacheReadInputTokens
@@ -51,7 +71,11 @@ func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.Tokens.CacheCreation5mTokens += s.Tokens.CacheCreation5mTokens
 	sm.Tokens.CacheCreation1hTokens += s.Tokens.CacheCreation1hTokens
 	sm.Tokens.TotalTokens += s.Tokens.TotalTokens
-	sm.Tokens.ContextTokens += s.Tokens.ContextTokens
+	if s.Tokens.ContextSaturationPct > sm.Tokens.ContextSaturationPct {
+		sm.Tokens.ContextSaturationPct = s.Tokens.ContextSaturationPct
+		sm.Tokens.ContextWindowLimit = s.Tokens.ContextWindowLimit
+		sm.Tokens.ContextTokens = s.Tokens.ContextTokens
+	}
 
 	if s.Kind == SpanKindTool {
 		sm.ToolDurationMs += s.DurationMs
@@ -72,7 +96,7 @@ func (sm *SystemMetrics) FinalizeRates() {
 	if sm.TotalTraces > 0 {
 		sm.ErrorRate = (float64(sm.ErrorCount) / float64(sm.TotalTraces)) * 100.0
 	}
-	totalPrompt := sm.Tokens.InputTokens + sm.Tokens.CacheReadInputTokens
+	totalPrompt := sm.Tokens.InputTokens + sm.Tokens.CacheReadInputTokens + sm.Tokens.CacheCreationInputTokens
 	if totalPrompt > 0 {
 		sm.CacheHitRate = (float64(sm.Tokens.CacheReadInputTokens) / float64(totalPrompt)) * 100.0
 	}
@@ -80,10 +104,5 @@ func (sm *SystemMetrics) FinalizeRates() {
 	if sm.TotalCostUSD > 0 && sm.TotalUncachedCostUSD > 0 {
 		sm.CacheMultiplier = sm.TotalUncachedCostUSD / sm.TotalCostUSD
 	}
-	sm.Tokens.ContextWindowLimit = 200000
-	if sm.TotalTraces > 0 {
-		avgCtx := float64(sm.Tokens.ContextTokens) / float64(sm.TotalTraces)
-		sm.AvgContextSaturation = (avgCtx / 200000.0) * 100.0
-	}
+	sm.AvgContextSaturation = sm.Tokens.ContextSaturationPct
 }
-

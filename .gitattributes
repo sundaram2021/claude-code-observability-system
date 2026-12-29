@@ -1,0 +1,4 @@
+# Git Bash must be able to run hooks after a Windows checkout.
+bin/observe text eol=lf
+*.sh text eol=lf
+bin/server* binary

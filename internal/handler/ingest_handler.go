@@ -10,6 +10,7 @@ import (
 
 // IngestHandler routes and processes incoming telemetry from multiple protocols.
 type IngestHandler struct {
+	Observe      func(*domain.Span)
 	traceService *service.TraceService
 }
 
@@ -49,7 +50,7 @@ func (h *IngestHandler) IngestOTLPLogs(w http.ResponseWriter, r *http.Request) {
 
 	traces := ingestion.ParseOTLPLogs(&payload)
 	for _, t := range traces {
-		if err := h.traceService.IngestTrace(t); err != nil {
+		if err := h.traceService.IngestLogs(t, h.Observe); err != nil {
 			WriteError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -122,4 +123,3 @@ func (h *IngestHandler) GetTelemetryLegacy(w http.ResponseWriter, r *http.Reques
 		"logs":  []any{},
 	})
 }
-

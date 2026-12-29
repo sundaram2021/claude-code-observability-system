@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Use Bash's built-in platform variables. No runtime installer or Node process.
+case "$OSTYPE" in
+  linux*) os=linux ;;
+  darwin*) os=darwin ;;
+  msys*|cygwin*) os=windows ;;
+  *) echo '{}'; exit 0 ;;
+esac
+case "$HOSTTYPE" in
+  aarch64|arm64) arch=arm64 ;;
+  *) arch=amd64 ;;
+esac
+exe="${BASH_SOURCE[0]%/*}/server-$os-$arch"
+if [[ $os == windows ]]; then exe="${exe%.exe}.exe"; fi
+if [[ ! -f $exe ]]; then echo '{}'; exit 0; fi
+[[ -x $exe ]] || chmod +x "$exe" || exit 0
+exec "$exe" "$@"

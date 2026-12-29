@@ -8,6 +8,7 @@ import (
 
 // TraceFilter defines criteria for querying stored traces.
 type TraceFilter struct {
+	Focus     string
 	SessionID string
 	Status    SpanStatus
 	Tool      string
@@ -32,6 +33,7 @@ func ParseTraceFilter(q url.Values) TraceFilter {
 	}
 
 	return TraceFilter{
+		Focus:     q.Get("focus"),
 		SessionID: strings.TrimSpace(q.Get("sessionId")),
 		Status:    SpanStatus(strings.ToUpper(strings.TrimSpace(q.Get("status")))),
 		Tool:      strings.TrimSpace(q.Get("tool")),
@@ -58,9 +60,24 @@ func (f *TraceFilter) Matches(t *Trace) bool {
 	if f.Tag != "" && !hasTag(t.Tags, f.Tag) {
 		return false
 	}
+	switch f.Focus {
+	case "tools":
+		if t.ToolCount == 0 {
+			return false
+		}
+	case "slow":
+		if t.DurationMs < 3000 {
+			return false
+		}
+	case "cache":
+		if t.TotalTokens.CacheReadInputTokens <= 0 || t.TotalTokens.CacheReadInputTokens < 4*t.TotalTokens.InputTokens {
+			return false
+		}
+	}
 	if f.Search != "" {
 		s := strings.ToLower(f.Search)
-		if !strings.Contains(strings.ToLower(t.Name), s) &&
+		if !strings.Contains(strings.ToLower(t.SessionID), s) &&
+			!strings.Contains(strings.ToLower(t.Name), s) &&
 			!strings.Contains(strings.ToLower(t.ID), s) &&
 			!strings.Contains(strings.ToLower(t.Project), s) &&
 			!strings.Contains(strings.ToLower(t.UserPrompt), s) {

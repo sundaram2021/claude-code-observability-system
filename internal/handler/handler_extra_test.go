@@ -25,7 +25,6 @@ func TestHandler_SessionDetailSuccess(t *testing.T) {
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(nil),
 		SSEHandler:     handler.NewSSEHandler(bus),
 	})
 
@@ -56,7 +55,6 @@ func TestHandler_PanicRecoveryMiddleware(t *testing.T) {
 		SessionHandler: handler.NewSessionHandler(nil),
 		MetricsHandler: handler.NewMetricsHandler(nil),
 		IngestHandler:  handler.NewIngestHandler(nil),
-		AgentHandler:   handler.NewAgentHandler(nil),
 		SSEHandler:     handler.NewSSEHandler(nil),
 	})
 
@@ -90,7 +88,7 @@ func TestHandler_SSEStreaming(t *testing.T) {
 
 	// Broadcast an event
 	bus.Publish(service.RealtimeEvent{
-		Type: service.EventTraceCreated,
+		Type:  service.EventTraceCreated,
 		Trace: &domain.Trace{ID: "trc_live_1"},
 	})
 
@@ -106,4 +104,3 @@ func TestHandler_SSEStreaming(t *testing.T) {
 		t.Errorf("expected non-empty SSE output")
 	}
 }
-

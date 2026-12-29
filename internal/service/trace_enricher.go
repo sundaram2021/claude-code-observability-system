@@ -14,14 +14,22 @@ func enrichTracePrompt(t *domain.Trace) {
 // enrichSpans computes costs and durations for individual spans.
 func enrichSpans(t *domain.Trace) {
 	for _, span := range t.Spans {
-		span.CalculateDuration()
+		if !span.StartTime.IsZero() && !span.EndTime.IsZero() {
+			span.CalculateDuration()
+		}
+		if span.Kind == domain.SpanKindGeneration {
+			span.Tokens.UpdateContext()
+		}
 		if span.Tokens.TotalTokens == 0 {
 			span.Tokens.TotalTokens = span.Tokens.InputTokens + span.Tokens.OutputTokens +
 				span.Tokens.CacheReadInputTokens + span.Tokens.CacheCreationInputTokens
 		}
-		if span.CostUSD == 0 && span.Model != "" {
-			cost, _ := domain.CalculateCost(span.Model, span.Tokens)
-			span.CostUSD = cost
+		if span.Kind == domain.SpanKindGeneration && !span.Priced && span.CostUSD == 0 {
+			if cost, _, known := span.EstimateCost(); known {
+				span.Priced = true
+				span.CostSource = "model_rates"
+				span.CostUSD = cost
+			}
 		}
 		if span.Status == "" {
 			span.Status = domain.StatusSuccess
@@ -32,14 +40,19 @@ func enrichSpans(t *domain.Trace) {
 // calculateTotals aggregates tokens, costs, performance, and overall status for the trace.
 func calculateTotals(t *domain.Trace) {
 	var totalCost float64
+	t.Unpriced = 0
 	var usage domain.TokenUsage
 	var toolDur, genDur, sumTTFT, sumVel float64
 	var toolCount, genCount int
-	hasError, hadError, selfCorrected := false, false, false
-	primaryModel := ""
+	hasError, selfCorrected := false, false
+	failed := map[string]bool{}
+	var savings float64
 
 	for _, span := range t.Spans {
 		totalCost += span.CostUSD
+		if span.Unpriced() {
+			t.Unpriced++
+		}
 		usage.InputTokens += span.Tokens.InputTokens
 		usage.OutputTokens += span.Tokens.OutputTokens
 		usage.CacheReadInputTokens += span.Tokens.CacheReadInputTokens
@@ -48,8 +61,14 @@ func calculateTotals(t *domain.Trace) {
 		usage.CacheCreation1hTokens += span.Tokens.CacheCreation1hTokens
 		usage.TotalTokens += span.Tokens.TotalTokens
 
-		if span.Model != "" && primaryModel == "" {
-			primaryModel = span.Model
+		if span.Kind == domain.SpanKindGeneration && span.Tokens.CacheReadInputTokens > 0 && span.CostUSD > 0 {
+			_, saved, _ := span.EstimateCost()
+			savings += saved
+		}
+		if span.Tokens.ContextSaturationPct > usage.ContextSaturationPct {
+			usage.ContextSaturationPct = span.Tokens.ContextSaturationPct
+			usage.ContextTokens = span.Tokens.ContextTokens
+			usage.ContextWindowLimit = span.Tokens.ContextWindowLimit
 		}
 
 		if span.Kind == domain.SpanKindTool {
@@ -68,18 +87,16 @@ func calculateTotals(t *domain.Trace) {
 
 		if span.Status == domain.StatusError {
 			hasError = true
-			hadError = true
-		} else if hadError && span.Status == domain.StatusSuccess {
-			selfCorrected = true
+		}
+		if span.Tool != nil && span.Tool.Input != "" {
+			key := span.Tool.Name + "\x00" + span.Tool.Input
+			if span.Status == domain.StatusError {
+				failed[key] = true
+			} else if failed[key] && span.Status == domain.StatusSuccess {
+				selfCorrected = true
+			}
 		}
 	}
-
-	usage.ContextTokens = usage.InputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens
-	usage.ContextWindowLimit = 200000
-	if usage.ContextTokens > 0 {
-		usage.ContextSaturationPct = (float64(usage.ContextTokens) / 200000.0) * 100.0
-	}
-
 	t.TotalCost = totalCost
 	t.TotalTokens = usage
 	t.ToolCount = toolCount
@@ -93,8 +110,7 @@ func calculateTotals(t *domain.Trace) {
 		t.TokensPerSec = sumVel / float64(genCount)
 	}
 
-	if primaryModel != "" {
-		_, savings := domain.CalculateCost(primaryModel, usage)
+	if totalCost > 0 {
 		t.CacheSavingsUSD = savings
 		uncached := totalCost + savings
 		if totalCost > 0 && uncached > 0 {

@@ -12,6 +12,7 @@ type Session struct {
 	CreatedAt    time.Time         `json:"createdAt"`
 	UpdatedAt    time.Time         `json:"updatedAt"`
 	TotalTurns   int               `json:"totalTurns"`
+	Unpriced     int               `json:"unpriced,omitempty"`
 	TotalCost    float64           `json:"totalCost"`
 	Tokens       TokenUsage        `json:"tokens"`
 	CacheHitRate float64           `json:"cacheHitRate"`
@@ -27,6 +28,7 @@ type SessionSummary struct {
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
 	TotalTurns   int        `json:"totalTurns"`
+	Unpriced     int        `json:"unpriced,omitempty"`
 	TotalCost    float64    `json:"totalCost"`
 	TotalTokens  int        `json:"totalTokens"`
 	CacheHitRate float64    `json:"cacheHitRate"`
@@ -37,17 +39,22 @@ type SessionSummary struct {
 func (s *Session) UpdateTotals(t *Trace) {
 	s.TotalTurns++
 	s.TotalCost += t.TotalCost
+	s.Unpriced += t.Unpriced
 	s.Tokens.InputTokens += t.TotalTokens.InputTokens
 	s.Tokens.OutputTokens += t.TotalTokens.OutputTokens
 	s.Tokens.CacheReadInputTokens += t.TotalTokens.CacheReadInputTokens
 	s.Tokens.CacheCreationInputTokens += t.TotalTokens.CacheCreationInputTokens
+	s.Tokens.CacheCreation1hTokens += t.TotalTokens.CacheCreation1hTokens
+	s.Tokens.CacheCreation5mTokens += t.TotalTokens.CacheCreation5mTokens
 	s.Tokens.TotalTokens += t.TotalTokens.TotalTokens
 
-	totalPrompt := s.Tokens.InputTokens + s.Tokens.CacheReadInputTokens
+	totalPrompt := s.Tokens.InputTokens + s.Tokens.CacheReadInputTokens + s.Tokens.CacheCreationInputTokens
 	if totalPrompt > 0 {
 		s.CacheHitRate = (float64(s.Tokens.CacheReadInputTokens) / float64(totalPrompt)) * 100.0
 	}
-	s.UpdatedAt = t.EndTime
+	if t.EndTime.After(s.UpdatedAt) {
+		s.UpdatedAt = t.EndTime
+	}
 	if t.Status == StatusError {
 		s.Status = StatusError
 	}
@@ -63,9 +70,9 @@ func (s *Session) ToSummary() SessionSummary {
 		UpdatedAt:    s.UpdatedAt,
 		TotalTurns:   s.TotalTurns,
 		TotalCost:    s.TotalCost,
+		Unpriced:     s.Unpriced,
 		TotalTokens:  s.Tokens.TotalTokens,
 		CacheHitRate: s.CacheHitRate,
 		Status:       s.Status,
 	}
 }
-
