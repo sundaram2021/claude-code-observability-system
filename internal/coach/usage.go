@@ -80,7 +80,7 @@ func (s *session) warnings(p Policy) string {
 		if s.BudgetLevel < pct && fraction >= float64(pct)/100 {
 			s.BudgetLevel = pct
 			s.Issues["budget"] = 1
-			msg += fmt.Sprintf(" Budget reached %d%% ($%.4f known, %d tokens). Review spend.", pct, s.Cost, s.Tokens)
+			msg += fmt.Sprintf(" Budget reached %d%% (%s known, %d tokens). Review spend.", pct, domain.FormatUSD(s.Cost), s.Tokens)
 			break
 		}
 	}

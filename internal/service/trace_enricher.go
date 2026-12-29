@@ -26,6 +26,7 @@ func enrichSpans(t *domain.Trace) {
 		}
 		if !span.Priced && span.CostUSD == 0 && domain.ResolveRates(span.Model).InputPerMillion > 0 {
 			span.Priced = true
+			span.CostSource = "model_rates"
 			cost, _ := domain.CalculateCost(span.Model, span.Tokens)
 			span.CostUSD = cost
 		}

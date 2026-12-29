@@ -334,6 +334,7 @@ section {
   gap: 14px;
 }
 .stats section {
+  container-type: inline-size;
   padding: 18px 20px;
 }
 .label {
@@ -341,6 +342,10 @@ section {
   font-size: 13px;
   gap: 8px;
   color: #575951;
+}
+.stats strong.long-value {
+  font-size: clamp(13px, 13cqi, 30px);
+  letter-spacing: -0.04em;
 }
 .stats strong {
   display: block;

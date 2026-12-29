@@ -139,7 +139,7 @@ func PrintStatus(port int) error {
 	fmt.Printf("========================================================\n")
 	fmt.Printf(" Status:       RUNNING\n")
 	fmt.Printf(" Total Traces: %d (Spans: %d)\n", m.TotalTraces, m.TotalSpans)
-	fmt.Printf(" Total Cost:   $%.4f (Saved $%.4f via prompt cache)\n", m.TotalCostUSD, m.TotalCacheSavingsUSD)
+	fmt.Printf(" Total Cost:   %s (Saved %s via prompt cache)\n", domain.FormatUSD(m.TotalCostUSD), domain.FormatUSD(m.TotalCacheSavingsUSD))
 	if m.CacheMultiplier > 0 {
 		fmt.Printf(" Cache ROI:    %.1fx dollar multiplier (Hit Rate: %.1f%%)\n", m.CacheMultiplier, m.CacheHitRate)
 	} else {

@@ -10,7 +10,8 @@ function chart(a, metric, hookOnly = false) {
   const max = Math.max(...values)
   const step = Math.pow(10, Math.floor(Math.log10(max || 1)) - 1)
   const delta = metric === 'spend' ? Math.ceil(max / 4 / step) * step : Math.ceil(max / 4)
-  const fmt = metric === 'spend' ? usd : short
+  // Keep axis labels short. Tooltips retain the full dollar amount.
+  const fmt = metric !== 'spend' ? short : max < 0.01 ? (n) => short(n * 1e6) + 'µ$' : usd
   const tick = (i) =>
     new Date(a.start + i * a.width).toLocaleString(
       'en-GB',

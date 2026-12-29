@@ -63,7 +63,15 @@ function spanRow(s, start, span) {
     ['Cache writes', s.tokens.cacheCreationInputTokens],
     ['First token', s.ttftMs && ms(s.ttftMs)],
     ['Tokens / second', s.tokensPerSec?.toFixed(1)],
-    ['Estimated cost', s.costUsd && usd(s.costUsd)],
+    ['Estimated cost', (s.costUsd || s.priced) && usd(s.costUsd)],
+    [
+      'Cost source',
+      {
+        cost_usd: 'Claude Code (USD)',
+        cost_usd_micros: 'Claude Code (microdollars)',
+        model_rates: 'Model rates',
+      }[s.costSource],
+    ],
     ['Agent', s.agentId],
     ['Exit code', s.tool?.exitCode],
   ].filter(([, v]) => v)

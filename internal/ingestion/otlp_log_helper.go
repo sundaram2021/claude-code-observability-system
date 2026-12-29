@@ -158,15 +158,7 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 
 	tokens := extractOTLPUsage(attrs)
 	enrichContextTokens(&tokens, attrs)
-	costUSD, err := strconv.ParseFloat(attrs["cost_usd"], 64)
-	if micros, e := strconv.ParseInt(attrs["cost_usd_micros"], 10, 64); e == nil {
-		costUSD = float64(micros) / 1e6
-		err = nil
-	}
-	priced := err == nil && costUSD >= 0 && costUSD < 1e9
-	if !priced {
-		costUSD = 0
-	}
+	costUSD, source := reportedCost(attrs)
 	status := domain.StatusSuccess
 	var tool *domain.ToolCall
 	if kind == domain.SpanKindTool {
@@ -186,7 +178,9 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 
 	return &domain.Span{
 		ID: spanID, TraceID: traceID, SessionID: sessID, Name: spanName,
-		Kind: kind, Status: status, Priced: priced, AgentID: attrs["agent_id"], Model: model,
+		Kind: kind, Status: status,
+		Priced: source != "", CostSource: source,
+		AgentID: attrs["agent_id"], Model: model,
 		StartTime: startTime, EndTime: endTime, DurationMs: float64(durMs),
 		TTFTMs: ttftMs, TokensPerSec: tokensPerSec, Effort: attrs["effort"],
 		Speed: attrs["speed"], Tokens: tokens, CostUSD: costUSD,

@@ -6,8 +6,8 @@ type OTLPTracesPayload struct {
 }
 
 type OTLPResourceSpan struct {
-	Resource   OTLPResource     `json:"resource"`
-	ScopeSpans []OTLPScopeSpan  `json:"scopeSpans"`
+	Resource   OTLPResource    `json:"resource"`
+	ScopeSpans []OTLPScopeSpan `json:"scopeSpans"`
 }
 
 type OTLPResource struct {
@@ -54,10 +54,10 @@ type OTLPAttribute struct {
 }
 
 type OTLPValue struct {
-	StringValue string  `json:"stringValue,omitempty"`
-	IntValue    any     `json:"intValue,omitempty"`
-	DoubleValue float64 `json:"doubleValue,omitempty"`
-	BoolValue   bool    `json:"boolValue,omitempty"`
+	StringValue string `json:"stringValue,omitempty"`
+	IntValue    any    `json:"intValue,omitempty"`
+	DoubleValue any    `json:"doubleValue,omitempty"` // nil distinguishes an absent field from an explicit zero.
+	BoolValue   bool   `json:"boolValue,omitempty"`
 }
 
 // OTLPLogsPayload represents the root JSON payload from OpenTelemetry OTLP HTTP log exporters.
@@ -83,5 +83,3 @@ type OTLPLogRecord struct {
 	TraceID              string          `json:"traceId"`
 	SpanID               string          `json:"spanId"`
 }
-
-

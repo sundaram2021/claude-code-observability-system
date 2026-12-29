@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/claude-code/observability/internal/domain"
 )
 
 type Lesson struct {
@@ -67,7 +69,7 @@ type View struct {
 }
 
 func (r Report) Summary() string {
-	parts := []string{fmt.Sprintf("Claude Code · %d tools, %d failures, %d tokens, $%.4f estimated", r.Tools, r.Failures, r.Tokens, r.Cost)}
+	parts := []string{fmt.Sprintf("Claude Code · %d tools, %d failures, %d tokens, %s estimated", r.Tools, r.Failures, r.Tokens, domain.FormatUSD(r.Cost))}
 	if r.Unknown > 0 {
 		parts = append(parts, fmt.Sprintf("%d unpriced requests excluded", r.Unknown))
 	}

@@ -2,7 +2,7 @@
 
 Linux x64 · Go 1.24.6 · `GOMAXPROCS=6` · Claude Code 2.1.358
 
-The runs below measure different parts of the plugin. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
+The performance measurements below are from commit `1b792d4` before the cost precision change. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
 
 ## Installed Claude Code
 
@@ -88,12 +88,34 @@ To compare with main, build `./cmd/server` at `fe90486` with `go build -trimpath
 
 For browser checks, install Python Playwright with Chromium and run `python3 -B scripts/e2e.py --browser`. Set `CHROMIUM` to an existing browser executable if needed. Runtime testing was on Linux x64. The other bundles were cross-compiled.
 
+## Haiku 5.5 accuracy
+
+A signed-in Windows session used Haiku 5.5 for two turns on commit `1b792d4`. The plugin recorded both session hooks, exported two generations, and excluded the file marker from the trace export. All ten checks passed with the original test’s tolerance of one microdollar per generation.
+
+| Measurement | Claude Code | Plugin before fix |
+|---|---:|---:|
+| Successful Read calls | 1 | 1 |
+| Input tokens | 4 | 4 |
+| Output tokens | 101 | 101 |
+| Cache reads | 2,481 | 2,481 |
+| Cache writes | 2,645 | 2,645 |
+| Total tokens | 5,231 | 5,231 |
+| Estimated cost | $0.000406335 | $0.000407 |
+
+**Why the estimates differed.** The old parser replaced decimal dollars with whole microdollars whenever both appeared in a [Claude Code API request event](https://code.claude.com/docs/en/monitoring-usage#api-request-event). Per-request rounding can accumulate. The live report contains totals only, so the exact values sent for each request are unavailable.
+
+The parser now keeps a valid decimal `cost_usd`, including zero. It accepts `cost_usd_micros` when a decimal is missing or invalid. If both are unavailable, it uses known model rates. Traces expose the source as `costSource`. An exporter that sends only whole microdollars can still lose precision. Existing history is unchanged.
+
+For this short prompt, [standard Haiku 5.5 rates](https://platform.claude.com/docs/en/models/haiku-5-5/overview) with five-minute writes give $0.000406335. Fallback pricing counts cache reads and writes toward each request’s 100,000-input-token threshold. It handles one-hour writes separately.
+
+**Verification after the fix.** The automated regression in `scripts/e2e.py` uses two constructed requests that reproduce the aggregate counts and rounding difference. The rebuilt collector, terminal report, export and Chromium dashboard showed $0.000406335, including after duplicate delivery. This was an offline regression. A second paid Windows run is still unverified.
+
 ## Optional live Haiku check
 
-This separate check **can consume credits**. It requires a signed-in Claude Code CLI, Python 3 and the plugin checkout. It asks Haiku to read one temporary file, allows only the Read tool, uses `--max-budget-usd 0.05`, and checks the model name, real tool activity, reported token usage and session end. It starts its own local collector and sets the exporter for that child process. The CLI budget is a stopping condition. The provider determines actual charges.
+This check **can consume credits**. It uses a signed-in Claude Code CLI, a separate temporary collector and a single file containing a random marker. The CLI is pinned to `claude-haiku-5-5` with only Read enabled, low effort, two turns and a $0.01 estimated budget. Actual charges can exceed that stopping threshold. Run from the updated checkout.
 
 ```bash
 python3 -B scripts/claude_smoke.py --live
 ```
 
-On Windows with the Python launcher, run `py -3 -B scripts/claude_smoke.py --live` from the checkout. A signed-out CLI stops the test before inference. This optional check was blocked by the test workspace’s sign-in state and is excluded from the benchmarks.
+On Windows with the Python launcher, use `py -3 -B scripts/claude_smoke.py --live`. A signed-out CLI stops before sending the prompt. The script compares the CLI’s tool events, usage categories and cost against the session report, dashboard totals and exported generations. A cost difference over $0.000000000001 now triggers `REVIEW`. Check `cost_sources` for rounded inputs before spending credits on another run.

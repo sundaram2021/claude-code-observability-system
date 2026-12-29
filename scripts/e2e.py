@@ -1,5 +1,6 @@
 """Linux plugin E2E. Use --browser with Playwright and Chromium for dashboard checks."""
 import json
+import math
 import os
 import pty
 import shutil
@@ -59,12 +60,58 @@ def logs(session):
         return {"timeUnixNano": str(time.time_ns()), "attributes": [
             {"key": k, "value": {"stringValue": v}} for k, v in attrs.items()]}
     records = [record(0, 174000, .75, ""), record(1, 60000, .10, "worker")]
+    post_twice(records)
+
+
+def post_twice(records):
     body = {"resourceLogs": [{"scopeLogs": [{"logRecords": records}]}]}
     request = urllib.request.Request(url+"/v1/logs", json.dumps(body).encode(),
                                      {"Content-Type": "application/json"})
     for _ in range(2):
         with urllib.request.urlopen(request) as response:
             assert response.status == 200
+
+
+def check_precision():
+    # Engineered per-request split of a two-turn aggregate. Individually
+    # rounded estimates add to 407 microdollars instead of 406.335.
+    def generation(i, out, reads, writes, cost, micros):
+        values = {"event.name": "api_request", "prompt.id": "precision",
+                  "session.id": "session-d", "request_id": f"precision-{i}",
+                  "model": "claude-haiku-5-5", "input_tokens": "2", "output_tokens": str(out),
+                  "cache_read_tokens": str(reads), "cache_creation_tokens": str(writes)}
+        attrs = [{"key": k, "value": {"stringValue": v}} for k, v in values.items()]
+        attrs.append({"key": "cost_usd", "value": {"doubleValue": cost}})
+        attrs.append({"key": "cost_usd_micros", "value": {"intValue": str(micros)}})
+        return {"timeUnixNano": str(time.time_ns()), "attributes": attrs}
+
+    for record in [generation(1, 44, 0, 2645, .000352825, 353),
+                   generation(2, 57, 2481, 0, .000053510, 54)]:
+        post_twice([record])
+    report = next(r for r in get()["Reports"] if r["Session"] == "session-d")
+    trace, = get("/api/v1/traces/export?sessionId=session-d")["traces"]
+    assert len(trace["spans"]) == 2 and all(s["costSource"] == "cost_usd" for s in trace["spans"])
+    assert trace["totalTokens"]["totalTokens"] == report["Tokens"] == 5231
+    assert report["Unknown"] == 0 and report["Cost"] == trace["totalCost"]
+    assert math.isclose(report["Cost"], .000406335, abs_tol=1e-14, rel_tol=0)
+    assert "$0.000406335" in learn("list").stdout
+    if "--browser" in sys.argv:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            chromium = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--no-sandbox"])
+            page = chromium.new_page()
+            page.set_default_timeout(5000)
+            for width in [1440, 390]:
+                page.set_viewport_size({"width": width, "height": 900})
+                page.goto(url + "/#session/session-d")
+                page.locator(".stats").get_by_text("$0.000406335", exact=True).wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.goto(url + "/#trace/precision")
+                page.locator(".timeline details summary").first.click()
+                page.get_by_text("Claude Code (USD)", exact=True).first.wait_for()
+                assert "$0.000406335" in page.locator(".stats").inner_text()
+            chromium.close()
+    print("Two-request pricing, replay, export and session checks passed.")
 
 
 def browser():
@@ -187,6 +234,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert "private content" not in "".join(x.read_text() for x in config.glob("observability*"))
     hook("SessionStart", "session-d")
     assert len(get()["Reports"]) == 4 and get("/api/v1/metrics")["data"]["totalTraces"] == 2
+    check_precision()
     hook("SessionEnd", "session-d")
     time.sleep(7)
     assert hook("PostToolUse", "offline", **edit) == {}

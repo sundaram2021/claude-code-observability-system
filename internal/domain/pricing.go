@@ -15,6 +15,7 @@ type ModelRates struct {
 var ModelRegistry = map[string]ModelRates{
 	"claude-3-5-haiku":  {.8, 4, 1, .08},
 	"claude-haiku-4-5":  {1, 5, 1.25, .1},
+	"claude-haiku-5-5":  {.1, .5, .125, .01},
 	"claude-3-5-sonnet": {3, 15, 3.75, .3},
 	"claude-3-7-sonnet": {3, 15, 3.75, .3},
 	"claude-sonnet-4":   {3, 15, 3.75, .3},
@@ -38,19 +39,29 @@ var ModelRegistry = map[string]ModelRates{
 	"claude-mythos-5-2": {8, 40, 10, .2},
 }
 
-func ResolveRates(model string) ModelRates {
+func pricingKey(model string) string {
 	key := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(model)), "-latest")
 	if i := strings.LastIndexByte(key, '-'); i > 0 && len(key)-i == 9 {
 		if _, err := strconv.Atoi(key[i+1:]); err == nil {
 			key = key[:i]
 		}
 	}
-	return ModelRegistry[key]
+	return key
+}
+
+func ResolveRates(model string) ModelRates {
+	return ModelRegistry[pricingKey(model)]
 }
 
 func CalculateCost(model string, u TokenUsage) (float64, float64) {
-	r := ResolveRates(model)
+	key := pricingKey(model)
+	r := ModelRegistry[key]
 	writes := max(u.CacheCreationInputTokens, u.CacheCreation1hTokens+u.CacheCreation5mTokens)
+	// The threshold is per request. Include cached input but exclude output.
+	// https://platform.claude.com/docs/en/models/haiku-5-5/overview
+	if key == "claude-haiku-5-5" && u.InputTokens+u.CacheReadInputTokens+writes > 100000 {
+		r = ModelRates{.5, 2.5, .625, .05}
+	}
 	cost := float64(u.InputTokens)*r.InputPerMillion + float64(u.OutputTokens)*r.OutputPerMillion +
 		float64(writes-u.CacheCreation1hTokens)*r.CacheWritePerMillion + float64(u.CacheCreation1hTokens)*2*r.InputPerMillion +
 		float64(u.CacheReadInputTokens)*r.CacheReadPerMillion
@@ -64,4 +75,15 @@ func (u *TokenUsage) UpdateContext() {
 		u.ContextWindowLimit = 200000
 	}
 	u.ContextSaturationPct = float64(u.ContextTokens) * 100 / float64(u.ContextWindowLimit)
+}
+
+// FormatUSD preserves sub-cent estimates in the terminal and hook reports.
+func FormatUSD(usd float64) string {
+	if usd > 0 && usd < 0.01 {
+		if usd < 1e-9 {
+			return "<$0.000000001"
+		}
+		return "$" + strings.TrimRight(strconv.FormatFloat(usd, 'f', 9, 64), "0")
+	}
+	return "$" + strconv.FormatFloat(usd, 'f', 4, 64)
 }

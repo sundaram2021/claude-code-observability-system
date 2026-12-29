@@ -11,10 +11,13 @@ export const short = (n) =>
 export const usd = (n) =>
   n == null
     ? '—'
-    : n > 0 && n < 0.0001
-      ? '<$0.0001'
+    : n > 0 && n < 1e-9
+      ? '<$0.000000001'
       : '$' +
-        n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 0.1 ? 4 : 2 })
+        n.toLocaleString('en-US', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: n < 0.01 ? 9 : n < 0.1 ? 4 : 2,
+        })
 export const pct = (n) => (n == null ? '—' : n.toFixed(1) + '%')
 export const ms = (n) =>
   !n ? '—' : n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Number(n.toFixed(2)) + ' ms'
@@ -67,7 +70,7 @@ export const stats = (rows) =>
   `<div class="stats">${rows
     .map(
       ([symbol, label, value, detail]) =>
-        `<section><div class="label">${icon(symbol)}${label}</div><strong>${esc(value)}</strong><small>${esc(detail)}</small></section>`,
+        `<section><div class="label">${icon(symbol)}${label}</div><strong${String(value).length > 9 ? ' class="long-value"' : ''}>${esc(value)}</strong><small>${esc(detail)}</small></section>`,
     )
     .join('')}</div>`
 export const command = (text) =>

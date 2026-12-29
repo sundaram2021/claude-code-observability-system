@@ -66,9 +66,13 @@ Use `/agent-observability:observe report` inside Claude Code. For terminal comma
 
 Rules append a marked instruction to `CLAUDE.md`. Skills live in `.claude/skills/observe-ID/`. Verification also supports a `.claude/observe-verify` marker or a reviewable `.claude/observe-test.sh` script. Remove the generated section or file to undo a change. The plugin never runs the generated script on its own.
 
+## Haiku 5.5 verification
+
+A live Windows run on `1b792d4` matched one successful Read and all 5,231 tokens across four categories. It exposed a $0.000000665 cost difference. The [precision fix and repeatable test](docs/verification.md#haiku-55-accuracy) cover that difference and report the source of each cost estimate.
+
 ## Benchmarks
 
-Measured on Linux x64 with Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
+Measured on Linux x64 at `1b792d4` with Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
 
 | Workload | Result | Median | p95 |
 |---|---|---:|---:|
@@ -104,7 +108,7 @@ The collector listens on loopback. Raw prompts, assistant text and tool inputs a
 | `OBS_CAPTURE_CONTENT` | 0 | Set to 1 to retain content supplied by the exporter |
 | `PORT` | 3456 | Local dashboard and collector port |
 
-The plugin preserves a different exporter destination. To supply usage manually, forward Claude Code OTLP HTTP/JSON logs to `http://127.0.0.1:3456/v1/logs`. Cost uses the reported estimate first, then known rates. Unknown prices are excluded. Billing may differ. Verification can miss external tests and custom commands.
+The plugin preserves a different exporter destination. To supply usage manually, forward Claude Code OTLP HTTP/JSON logs to `http://127.0.0.1:3456/v1/logs`. For costs, the collector prefers Claude’s decimal estimate, then whole microdollars, then known model rates. Unknown prices are excluded. Billing may differ. Verification can miss external tests and custom commands.
 
 <details>
 <summary>Lifecycle, storage and cleanup</summary>
