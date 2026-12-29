@@ -159,6 +159,8 @@ func flattenAttributes(attrs []OTLPAttribute) map[string]string {
 			m[a.Key] = fmt.Sprint(a.Value.IntValue)
 		} else if a.Value.DoubleValue != 0 {
 			m[a.Key] = strconv.FormatFloat(a.Value.DoubleValue, 'f', -1, 64)
+		} else if a.Key == "success" {
+			m[a.Key] = strconv.FormatBool(a.Value.BoolValue)
 		} else if a.Value.BoolValue {
 			m[a.Key] = "true"
 		}
@@ -185,4 +187,3 @@ func parseNum(attrs map[string]string, keys ...string) int {
 	}
 	return 0
 }
-

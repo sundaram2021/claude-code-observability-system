@@ -22,9 +22,9 @@ const MetricsView = {
     const ctxSat = (metrics.avgContextSaturation || 0).toFixed(1);
     document.getElementById('m-context').textContent = `${ctxSat}%`;
     const ctxToks = metrics.tokens?.contextTokens || (metrics.tokens?.inputTokens || 0) + (metrics.tokens?.cacheReadInputTokens || 0);
-    document.getElementById('m-context-toks').textContent = `${formatTokens(ctxToks)} / 200k tokens`;
+    document.getElementById('m-context-toks').textContent = `${formatTokens(ctxToks)} / ${formatTokens(metrics.tokens?.contextWindowLimit)} tokens`;
 
-    const healRate = metrics.errorCount > 0 ? `${(metrics.selfCorrectionRate || 0).toFixed(0)}% healed` : '100% resilient';
+    const healRate = metrics.errorCount > 0 ? `${(metrics.selfCorrectionRate || 0).toFixed(0)}% healed` : 'No trace errors';
     document.getElementById('m-resilience').textContent = healRate;
     document.getElementById('m-error-rate').textContent = `${(metrics.errorRate || 0).toFixed(1)}% failure rate (${metrics.errorCount || 0} errs)`;
 

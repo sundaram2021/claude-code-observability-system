@@ -42,10 +42,10 @@ const WaterfallView = {
     const flatNodes = this.buildThreadNodes(spans);
 
     return `
-      <div class="trace-card" data-trace-id="${trace.id}">
+      <div class="trace-card" data-trace-id="${escapeHtml(trace.id)}">
         <div class="trace-header">
           <div class="trace-title">
-            <span class="badge ${statusClass}">${trace.status}</span>
+            <span class="badge ${statusClass}">${escapeHtml(trace.status)}</span>
             <span title="${escapeHtml(displayName)}">${escapeHtml(displayName.length > 70 ? displayName.slice(0, 67) + '...' : displayName)}</span>
             ${trace.project ? `<span class="badge" style="background:#21262d;color:#8b949e">${escapeHtml(trace.project)}</span>` : ''}
             ${tags} ${scores} ${mult} ${speed} ${ttft}
@@ -53,7 +53,7 @@ const WaterfallView = {
           <div class="trace-meta">
             <span>${formatDuration(trace.durationMs)}</span><span class="cost-accent">${formatUSD(trace.totalCost)}</span>
             <span>${formatTokens(trace.totalTokens?.totalTokens || 0)} toks</span><span>${flatNodes.length} spans</span>
-            <button class="btn btn-secondary btn-score" data-trace-id="${trace.id}" style="padding:2px 8px;font-size:11px">+ Score</button>
+            <button class="btn btn-secondary btn-score" data-trace-id="${escapeHtml(trace.id)}" style="padding:2px 8px;font-size:11px">+ Score</button>
             <span>${timeAgo(trace.startTime)}</span>
           </div>
         </div>
@@ -126,7 +126,7 @@ const WaterfallView = {
     }
 
     return `
-      <div class="tree-row" data-span-id="${item.id}" data-trace-id="${trace.id}">
+      <div class="tree-row" data-span-id="${item.id}" data-trace-id="${escapeHtml(trace.id)}">
         <div class="tree-branch-container" style="width:${depth * 16}px">${guidesHtml}</div>
         <div class="node-icon-wrap">${iconHtml}</div>
         <div class="tree-content">
@@ -156,7 +156,7 @@ const WaterfallView = {
 
   renderContextGauge(pct) {
     const cls = pct > 75 ? 'danger' : pct > 50 ? 'warning' : '';
-    return `<div class="context-gauge" title="Context Saturation against 200k limit"><span>Context: ${pct.toFixed(1)}%</span><div class="gauge-bar"><div class="gauge-fill ${cls}" style="width:${Math.min(pct, 100)}%"></div></div></div>`;
+    return `<div class="context-gauge" title="Peak context used in one request"><span>Context: ${pct.toFixed(1)}%</span><div class="gauge-bar"><div class="gauge-fill ${cls}" style="width:${Math.min(pct, 100)}%"></div></div></div>`;
   },
 
   attachEventListeners() {

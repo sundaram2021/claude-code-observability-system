@@ -60,7 +60,8 @@ func (f *TraceFilter) Matches(t *Trace) bool {
 	}
 	if f.Search != "" {
 		s := strings.ToLower(f.Search)
-		if !strings.Contains(strings.ToLower(t.Name), s) &&
+		if !strings.Contains(strings.ToLower(t.SessionID), s) &&
+			!strings.Contains(strings.ToLower(t.Name), s) &&
 			!strings.Contains(strings.ToLower(t.ID), s) &&
 			!strings.Contains(strings.ToLower(t.Project), s) &&
 			!strings.Contains(strings.ToLower(t.UserPrompt), s) {

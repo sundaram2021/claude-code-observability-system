@@ -1,0 +1,37 @@
+.learn-head,.learn-empty,.learn-grid section {
+  background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:12px;padding:22px;
+}
+.learn-head {display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:14px}
+.learn-head select {max-width:100%}
+.learn-grid,.learn-pairs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.learn-grid section {min-width:0}
+.learn-grid h3 {font-size:18px;font-weight:600}
+.learn-grid h4 {font-size:16px;margin:4px 0}
+.learn-id,.learn-command {font-family:var(--font-mono);font-size:12px;overflow-wrap:anywhere}
+.learn-grid p,.learn-empty p {color:#a9b4c1;margin:7px 0 13px}
+.eyebrow {font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.09em;color:#ef997d}
+.learn-pairs {padding:14px;background:var(--bg-primary);border-radius:8px;margin:12px 0}
+.learn-pairs span {font-size:12px;color:#a9b4c1}
+.learn-pairs b {display:block;font-size:14px;color:var(--text-main);margin-top:3px}
+.learn-change,.learn-finding,.learn-quiet {border-top:1px solid var(--border-color);padding-top:15px;margin-top:16px}
+.learn-finding b {color:#e8b655}
+.learn-grid .learn-ok {color:#6bdba1}
+.learn-command {background:var(--bg-primary);display:block;padding:10px;border-radius:6px;user-select:all}
+.learn-grid progress {width:100%;accent-color:var(--accent-claude);height:9px;display:block;margin:8px 0 18px}
+@media(max-width:1200px){
+ .app-header {flex-wrap:wrap;gap:12px;position:static}
+ .nav-tabs {order:3;width:100%;overflow:auto;white-space:nowrap}
+}
+@media(max-width:780px){
+ .app-main,.app-header {padding:12px}
+ .learn-grid {grid-template-columns:minmax(0,1fr)}
+ .learn-head,.learn-grid section {padding:15px}
+ .metrics-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .metric-card {padding:10px;overflow-wrap:anywhere}
+ .header-actions {flex-wrap:wrap}
+ .header-left {flex-wrap:wrap;gap:6px}
+ .nav-tab {padding:7px 10px}
+}
+.learn-change summary {cursor:pointer;padding-bottom:4px}
+.learn-change summary b {display:inline-block;margin-left:10px}
+.learn-change summary:hover b {color:var(--accent-claude-light)}

@@ -37,7 +37,7 @@ const Simulator = {
           project: 'claude-code-workspace',
         });
         modal.classList.add('hidden');
-        await App.refreshAll();
+        App.switchTab('tab-traces');
       } catch (err) {
         alert('Simulation failed: ' + err.message);
       } finally {

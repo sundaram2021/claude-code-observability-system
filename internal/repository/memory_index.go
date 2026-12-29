@@ -9,13 +9,16 @@ import (
 // ListTraces filters and returns traces according to query parameters.
 func (s *MemoryStore) ListTraces(filter domain.TraceFilter) ([]*domain.Trace, int, error) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 
-	allTraces := s.traces.All()
-	filtered := make([]*domain.Trace, 0, len(allTraces))
+	allTraces := make([]*domain.Trace, 0, s.order.Len())
+	for node := s.order.Front(); node != nil; node = node.Next() {
+		allTraces = append(allTraces, node.Value.(*domain.Trace))
+	}
+	s.mu.RUnlock()
+	filtered := allTraces[:0]
 
 	for _, t := range allTraces {
-		if t != nil && s.traceIndex[t.ID] != nil && filter.Matches(t) {
+		if filter.Matches(t) {
 			filtered = append(filtered, t)
 		}
 	}
@@ -43,16 +46,7 @@ func (s *MemoryStore) SaveSession(sess *domain.Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, exists := s.sessions[sess.ID]; !exists {
-		if len(s.sessionOrder) >= s.maxSessions {
-			oldest := s.sessionOrder[0]
-			s.sessionOrder = s.sessionOrder[1:]
-			delete(s.sessions, oldest)
-		}
-		s.sessionOrder = append(s.sessionOrder, sess.ID)
-	}
-
-	s.sessions[sess.ID] = sess
+	s.put(sess)
 	return nil
 }
 
@@ -95,29 +89,35 @@ func (s *MemoryStore) ListSessions(limit, offset int) ([]domain.SessionSummary, 
 	return summaries, total, nil
 }
 
-// updateSessionUnderLock updates or creates a session from an incoming trace.
-func (s *MemoryStore) updateSessionUnderLock(trace *domain.Trace) {
-	sess, exists := s.sessions[trace.SessionID]
-	if !exists {
-		sess = &domain.Session{
-			ID:        trace.SessionID,
-			Project:   trace.Project,
-			CreatedAt: trace.StartTime,
-			UpdatedAt: trace.EndTime,
-			Status:    domain.StatusSuccess,
-		}
-		if sess.CreatedAt.IsZero() {
-			sess.CreatedAt = time.Now()
-		}
+func (s *MemoryStore) put(sess *domain.Session) {
+	if s.sessions[sess.ID] == nil {
 		if len(s.sessionOrder) >= s.maxSessions {
-			oldest := s.sessionOrder[0]
+			delete(s.sessions, s.sessionOrder[0])
 			s.sessionOrder = s.sessionOrder[1:]
-			delete(s.sessions, oldest)
 		}
 		s.sessionOrder = append(s.sessionOrder, sess.ID)
-		s.sessions[sess.ID] = sess
 	}
-
-	sess.UpdateTotals(trace)
+	s.sessions[sess.ID] = sess
 }
-
+func (s *MemoryStore) updateSessionUnderLock(t *domain.Trace) {
+	v := domain.Session{ID: t.SessionID, Project: t.Project, CreatedAt: t.StartTime, Status: domain.StatusSuccess}
+	if prev := s.sessions[t.SessionID]; prev != nil {
+		v = *prev
+	}
+	if v.CreatedAt.IsZero() {
+		v.CreatedAt = time.Now()
+	}
+	v.UpdateTotals(t)
+	s.put(&v)
+}
+func (s *MemoryStore) rebuild(id string) {
+	v := domain.Session{ID: id, Status: domain.StatusSuccess}
+	for _, t := range s.members[id] {
+		if v.CreatedAt.IsZero() || t.StartTime.Before(v.CreatedAt) {
+			v.CreatedAt = t.StartTime
+			v.Project = t.Project
+		}
+		v.UpdateTotals(t)
+	}
+	s.put(&v)
+}

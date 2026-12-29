@@ -21,7 +21,7 @@ type Config struct {
 // Load loads configuration from environment variables with sensible defaults.
 func Load() *Config {
 	return &Config{
-		Host:            getEnv("HOST", "0.0.0.0"),
+		Host:            getEnv("HOST", "127.0.0.1"),
 		Port:            getEnvAsInt("PORT", 3456),
 		MaxTraces:       getEnvAsInt("MAX_TRACES", 1000),
 		MaxSessions:     getEnvAsInt("MAX_SESSIONS", 200),

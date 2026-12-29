@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Claude Code Observability | Langfuse for Claude</title>
+  <title>Claude Code Observability</title>
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/waterfall.css">
   <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/coach.css">
 </head>
 <body>
   <header class="app-header">
@@ -22,7 +23,8 @@
       <div class="live-pill" id="live-indicator"><span class="live-dot"></span><span id="live-status">Connecting</span></div>
     </div>
     <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="tab-traces">Traces & Spans</button>
+      <button class="nav-tab active" data-tab="tab-learn">Learning</button>
+      <button class="nav-tab" data-tab="tab-traces">Traces & Spans</button>
       <button class="nav-tab" data-tab="tab-sessions">Sessions</button>
       <button class="nav-tab" data-tab="tab-analytics">Tool Analytics</button>
       <button class="nav-tab" data-tab="tab-guide">Integration Guide</button>
@@ -40,12 +42,13 @@
       <div class="metric-card"><div class="metric-label">Total Cost</div><div class="metric-val cost-accent" id="m-cost">$0.00</div><div class="metric-sub success-accent" id="m-savings">Saved $0.00 cache</div></div>
       <div class="metric-card"><div class="metric-label">Prompt Cache ROI</div><div class="metric-val" id="m-roi" style="color:var(--success)">0.0x</div><div class="metric-sub" id="m-cache-hit">0% Cache Hit</div></div>
       <div class="metric-card"><div class="metric-label">Velocity &amp; TTFT</div><div class="metric-val" id="m-speed">0 tok/s</div><div class="metric-sub" id="m-ttft">0ms TTFT</div></div>
-      <div class="metric-card"><div class="metric-label">Context Saturation (200k)</div><div class="metric-val" id="m-context">0.0%</div><div class="metric-sub" id="m-context-toks">0 / 200k tokens</div></div>
+      <div class="metric-card"><div class="metric-label">Peak context</div><div class="metric-val" id="m-context">0.0%</div><div class="metric-sub" id="m-context-toks">Waiting for usage</div></div>
       <div class="metric-card"><div class="metric-label">Agent Resilience</div><div class="metric-val" id="m-resilience" style="color:#58a6ff">100%</div><div class="metric-sub" id="m-error-rate">0.0% failure rate</div></div>
     </section>
 
     <!-- Tab 1: Traces Waterfall -->
-    <div id="tab-traces" class="tab-pane active">
+    <div id="tab-learn" class="tab-pane active"><div id="coach-view"></div></div>
+    <div id="tab-traces" class="tab-pane">
       <div class="panel-toolbar">
         <input type="text" id="trace-search" class="search-input" placeholder="Search prompts, traces, tools, tags, projects...">
         <select id="status-filter" class="select-input">
@@ -106,12 +109,16 @@
 
 # 2. Install agent-observability plugin
 /plugin install agent-observability</code></pre></div>
-        <h3>Slash Commands &amp; Inspection</h3>
-        <div class="code-block"><pre><code>/observe        # Checks observability daemon status &amp; telemetry summary
-/observe status # Shows real-time token usage, costs, and cache hit rate
-/observe open   # Opens dashboard at http://localhost:3456</code></pre></div>
-        <h3>Automated Zero-Config Lifecycle</h3>
-        <p style="font-size:13px;color:var(--text-muted);line-height:1.5">Auto-starts on Claude Code launch on <code>http://localhost:3456</code>, streams every user prompt, tool call, token cost, and prompt cache hit live, and gracefully saves traces to disk on exit.</p>
+        <h3>Local reports</h3>
+        <p>Restart Claude Code once after telemetry setup. Run <code>/agent-observability:observe report</code> to inspect your latest session.</p>
+        <h3>Review a change</h3>
+        <p>Add the plugin’s <code>bin</code> directory to PATH or run its <code>bin/observe</code> by absolute path in Bash, from your project directory.</p>
+        <div class="code-block"><pre><code>observe learn list
+observe learn preview verify rule
+observe learn apply verify rule</code></pre></div>
+        <p>Type the requested confirmation in your terminal. Project rules are read on the next session. Remove a generated rule or file to disable it.</p>
+        <h3>Budget alerts</h3>
+        <p>Set <code>OBS_BUDGET_USD</code> or <code>OBS_BUDGET_TOKENS</code> before starting the collector. Warnings appear inside Claude at 80% and 100%. Usage estimates can arrive late.</p>
       </div>
     </div>
   </main>
@@ -171,6 +178,7 @@
   <script src="js/waterfall.js"></script>
   <script src="js/sessions.js"></script>
   <script src="js/simulator.js"></script>
+  <script src="js/coach.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

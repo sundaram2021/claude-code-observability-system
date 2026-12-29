@@ -84,6 +84,7 @@ const API = {
       evtSource.addEventListener('TRACE_CREATED', handleEvent);
       evtSource.addEventListener('TRACE_UPDATED', handleEvent);
       evtSource.addEventListener('SPAN_CREATED', handleEvent);
+      evtSource.addEventListener('SESSION_ALERT', handleEvent);
       evtSource.onmessage = handleEvent;
 
       evtSource.onerror = () => {

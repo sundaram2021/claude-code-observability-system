@@ -15,7 +15,7 @@ func TestPricingResolution(t *testing.T) {
 		{"claude-3-5-sonnet-latest", 3.00},
 		{"claude-3-5-haiku-20241022", 0.80},
 		{"claude-3-opus-20240229", 15.00},
-		{"unknown-model", 3.00}, // default fallback
+		{"unknown-model", 0}, // unpriced
 	}
 
 	for _, tc := range tests {

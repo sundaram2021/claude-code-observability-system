@@ -51,7 +51,11 @@ func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.Tokens.CacheCreation5mTokens += s.Tokens.CacheCreation5mTokens
 	sm.Tokens.CacheCreation1hTokens += s.Tokens.CacheCreation1hTokens
 	sm.Tokens.TotalTokens += s.Tokens.TotalTokens
-	sm.Tokens.ContextTokens += s.Tokens.ContextTokens
+	if s.Tokens.ContextSaturationPct > sm.Tokens.ContextSaturationPct {
+		sm.Tokens.ContextSaturationPct = s.Tokens.ContextSaturationPct
+		sm.Tokens.ContextWindowLimit = s.Tokens.ContextWindowLimit
+		sm.Tokens.ContextTokens = s.Tokens.ContextTokens
+	}
 
 	if s.Kind == SpanKindTool {
 		sm.ToolDurationMs += s.DurationMs
@@ -80,10 +84,5 @@ func (sm *SystemMetrics) FinalizeRates() {
 	if sm.TotalCostUSD > 0 && sm.TotalUncachedCostUSD > 0 {
 		sm.CacheMultiplier = sm.TotalUncachedCostUSD / sm.TotalCostUSD
 	}
-	sm.Tokens.ContextWindowLimit = 200000
-	if sm.TotalTraces > 0 {
-		avgCtx := float64(sm.Tokens.ContextTokens) / float64(sm.TotalTraces)
-		sm.AvgContextSaturation = (avgCtx / 200000.0) * 100.0
-	}
+	sm.AvgContextSaturation = sm.Tokens.ContextSaturationPct
 }
-

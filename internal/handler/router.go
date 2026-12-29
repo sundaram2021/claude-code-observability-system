@@ -8,6 +8,7 @@ import (
 
 // RouterConfig contains dependencies for initializing the HTTP router.
 type RouterConfig struct {
+	Coach          *CoachHandler
 	TraceHandler   *TraceHandler
 	SessionHandler *SessionHandler
 	MetricsHandler *MetricsHandler
@@ -24,6 +25,10 @@ type RouterConfig struct {
 func NewRouter(cfg RouterConfig) http.Handler {
 	mux := http.NewServeMux()
 
+	if cfg.Coach != nil {
+		mux.Handle("GET /api/v1/coach", cfg.Coach)
+		mux.Handle("POST /api/v1/coach", cfg.Coach)
+	}
 	// Traces API
 	if cfg.TraceHandler != nil {
 		mux.HandleFunc("GET /api/v1/traces", cfg.TraceHandler.ListTraces)
@@ -98,12 +103,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 
 func withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-key")
-
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host && o != "https://"+r.Host {
+			WriteError(w, 403, "cross-origin request denied")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -118,8 +122,5 @@ func withMiddleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 
-		if r.URL.Path != "/api/v1/live" {
-			log.Printf("[%s] %s (%s)", r.Method, r.URL.Path, time.Since(start).Round(time.Microsecond))
-		}
 	})
 }

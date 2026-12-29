@@ -22,13 +22,13 @@ const App = {
     }
 
     API.connectSSE(
-      () => this.refreshAll(),
+      () => this.queueRefresh(),
       (connected) => {
         const pill = document.getElementById('live-indicator');
         const status = document.getElementById('live-status');
         if (connected) {
           pill.classList.add('connected');
-          status.textContent = 'Live SSE';
+          status.textContent = 'Live'; this.queueRefresh();
         } else {
           pill.classList.remove('connected');
           status.textContent = 'Reconnecting';
@@ -36,14 +36,16 @@ const App = {
       }
     );
 
-    // Real-time fallback polling every 2.5s when page is visible
-    setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        this.refreshAll();
-      }
-    }, 2500);
-
+    document.addEventListener('visibilitychange', () => this.queueRefresh());
     await this.refreshAll();
+  },
+
+  queueRefresh() {
+    if (this.pending || document.hidden) return;
+    this.pending = setTimeout(() => {
+      this.pending = null;
+      this.refreshAll();
+    }, 350);
   },
 
   setupTabs() {
@@ -56,6 +58,8 @@ const App = {
   },
 
   switchTab(targetId) {
+    this.tab = targetId;
+    this.refreshAll();
     document.querySelectorAll('.nav-tab').forEach((t) => {
       t.classList.toggle('active', t.getAttribute('data-tab') === targetId);
     });
@@ -147,14 +151,25 @@ const App = {
   },
 
   async refreshAll() {
-    await Promise.all([this.loadTraces(), this.loadSessions(), this.loadMetrics()]);
+    const tab = this.tab || 'tab-learn';
+    const filter = {
+      search: document.getElementById('trace-search').value.trim(),
+      status: document.getElementById('status-filter').value,
+    };
+    const load = {
+      'tab-learn': () => Coach.load(),
+      'tab-sessions': () => this.loadSessions(),
+      'tab-traces': () => this.loadTraces(filter),
+    }[tab];
+    try { await Promise.all([this.loadMetrics(), load?.()]); }
+    catch (e) { console.error(e); }
   },
 
   async loadTraces(extraParams = {}) {
     try {
       const res = await API.getTraces(extraParams);
       State.traces = res.data || [];
-      WaterfallView.render(State.traces);
+      this.filterTracesByPill(document.querySelector('.filter-pills .active')?.dataset.filter);
     } catch (err) {
       console.error('Failed to load traces:', err);
     }

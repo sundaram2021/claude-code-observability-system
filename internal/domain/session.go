@@ -47,7 +47,9 @@ func (s *Session) UpdateTotals(t *Trace) {
 	if totalPrompt > 0 {
 		s.CacheHitRate = (float64(s.Tokens.CacheReadInputTokens) / float64(totalPrompt)) * 100.0
 	}
-	s.UpdatedAt = t.EndTime
+	if t.EndTime.After(s.UpdatedAt) {
+		s.UpdatedAt = t.EndTime
+	}
 	if t.Status == StatusError {
 		s.Status = StatusError
 	}
@@ -68,4 +70,3 @@ func (s *Session) ToSummary() SessionSummary {
 		Status:       s.Status,
 	}
 }
-
