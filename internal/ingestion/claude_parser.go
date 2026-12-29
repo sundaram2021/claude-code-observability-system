@@ -36,10 +36,10 @@ func ParseClaudeEvent(e *ClaudeEventPayload) *domain.Trace {
 		UserPrompt: e.Prompt,
 		UserOutput: e.Response,
 		Status:     status,
-		StartTime: now.Add(-time.Duration(e.Duration * float64(time.Millisecond))),
-		EndTime:   now,
-		Spans:     make([]*domain.Span, 0, 4),
-		Metadata:  e.Metadata,
+		StartTime:  now.Add(-time.Duration(e.Duration * float64(time.Millisecond))),
+		EndTime:    now,
+		Spans:      make([]*domain.Span, 0, 4),
+		Metadata:   e.Metadata,
 	}
 
 	rootSpan := &domain.Span{
@@ -54,7 +54,7 @@ func ParseClaudeEvent(e *ClaudeEventPayload) *domain.Trace {
 	}
 	trace.Spans = append(trace.Spans, rootSpan)
 
-	if e.Model != "" || e.Response != "" {
+	if e.Model != "" || e.Response != "" || e.Tokens != (ClaudeTokenUsage{}) {
 		trace.Spans = append(trace.Spans, buildGenerationSpan(e, traceID, rootSpanID, now))
 	}
 
@@ -85,10 +85,6 @@ func buildGenerationSpan(e *ClaudeEventPayload, traceID, parentID string, now ti
 		CacheReadInputTokens:     e.Tokens.CacheReadTokens,
 		CacheCreationInputTokens: e.Tokens.CacheCreateTokens,
 	}
-	model := e.Model
-	if model == "" {
-		model = "claude-3-7-sonnet"
-	}
 
 	return &domain.Span{
 		ID:        "gen_" + traceID,
@@ -98,7 +94,7 @@ func buildGenerationSpan(e *ClaudeEventPayload, traceID, parentID string, now ti
 		Name:      "claude.generation",
 		Kind:      domain.SpanKindGeneration,
 		Status:    domain.StatusSuccess,
-		Model:     model,
+		Model:     e.Model,
 		StartTime: now.Add(-time.Duration(e.Duration * float64(time.Millisecond))),
 		EndTime:   now,
 		Tokens:    usage,
@@ -130,4 +126,3 @@ func buildToolSpan(e *ClaudeEventPayload, traceID, parentID string, now time.Tim
 		},
 	}
 }
-

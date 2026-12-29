@@ -24,11 +24,12 @@ func enrichSpans(t *domain.Trace) {
 			span.Tokens.TotalTokens = span.Tokens.InputTokens + span.Tokens.OutputTokens +
 				span.Tokens.CacheReadInputTokens + span.Tokens.CacheCreationInputTokens
 		}
-		if !span.Priced && span.CostUSD == 0 && domain.ResolveRates(span.Model).InputPerMillion > 0 {
-			span.Priced = true
-			span.CostSource = "model_rates"
-			cost, _ := domain.CalculateCost(span.Model, span.Tokens)
-			span.CostUSD = cost
+		if span.Kind == domain.SpanKindGeneration && !span.Priced && span.CostUSD == 0 {
+			if cost, _, known := span.EstimateCost(); known {
+				span.Priced = true
+				span.CostSource = "model_rates"
+				span.CostUSD = cost
+			}
 		}
 		if span.Status == "" {
 			span.Status = domain.StatusSuccess
@@ -39,6 +40,7 @@ func enrichSpans(t *domain.Trace) {
 // calculateTotals aggregates tokens, costs, performance, and overall status for the trace.
 func calculateTotals(t *domain.Trace) {
 	var totalCost float64
+	t.Unpriced = 0
 	var usage domain.TokenUsage
 	var toolDur, genDur, sumTTFT, sumVel float64
 	var toolCount, genCount int
@@ -48,6 +50,9 @@ func calculateTotals(t *domain.Trace) {
 
 	for _, span := range t.Spans {
 		totalCost += span.CostUSD
+		if span.Unpriced() {
+			t.Unpriced++
+		}
 		usage.InputTokens += span.Tokens.InputTokens
 		usage.OutputTokens += span.Tokens.OutputTokens
 		usage.CacheReadInputTokens += span.Tokens.CacheReadInputTokens
@@ -56,8 +61,8 @@ func calculateTotals(t *domain.Trace) {
 		usage.CacheCreation1hTokens += span.Tokens.CacheCreation1hTokens
 		usage.TotalTokens += span.Tokens.TotalTokens
 
-		if span.Tokens.CacheReadInputTokens > 0 {
-			_, saved := domain.CalculateCost(span.Model, span.Tokens)
+		if span.Kind == domain.SpanKindGeneration && span.Tokens.CacheReadInputTokens > 0 && span.CostUSD > 0 {
+			_, saved, _ := span.EstimateCost()
 			savings += saved
 		}
 		if span.Tokens.ContextSaturationPct > usage.ContextSaturationPct {

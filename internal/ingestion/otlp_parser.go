@@ -76,26 +76,20 @@ func convertOTLPSpan(s OTLPSpan, resAttrs map[string]string) *domain.Span {
 		status = domain.StatusError
 	}
 
+	model := requestModel(attrs)
 	kind := domain.SpanKindWorkflow
 	if strings.Contains(s.Name, "tool") || attrs["tool_name"] != "" || attrs["gen_ai.tool.name"] != "" {
 		kind = domain.SpanKindTool
-	} else if strings.Contains(s.Name, "llm_request") || strings.Contains(s.Name, "generation") || attrs["gen_ai.request.model"] != "" || attrs["model"] != "" {
+	} else if strings.Contains(s.Name, "llm_request") || strings.Contains(s.Name, "generation") || model != "" {
 		kind = domain.SpanKindGeneration
 	}
 
-	model := attrs["gen_ai.request.model"]
-	if model == "" {
-		model = attrs["model"]
-	}
-	if model == "" {
-		model = attrs["llm.model_name"]
-	}
-
 	tool := extractToolCall(s, attrs, status)
-	usage := extractOTLPUsage(attrs)
+	var usage domain.TokenUsage
 	var cost float64
 	var source string
 	if kind == domain.SpanKindGeneration {
+		usage = extractOTLPUsage(attrs)
 		enrichContextTokens(&usage, attrs)
 		cost, source = reportedCost(attrs)
 	}
@@ -105,25 +99,26 @@ func convertOTLPSpan(s OTLPSpan, resAttrs map[string]string) *domain.Span {
 	}
 
 	return &domain.Span{
-		ID:         s.SpanID,
-		TraceID:    s.TraceID,
-		ParentID:   s.ParentSpanID,
-		SessionID:  sessID,
-		Name:       s.Name,
-		Kind:       kind,
-		Status:     status,
-		Model:      model,
-		StartTime:  start,
-		EndTime:    end,
-		TTFTMs:     float64(parseNum(attrs, "ttft_ms", "first_content_ms")),
-		Effort:     attrs["effort"],
-		Speed:      attrs["speed"],
-		Tokens:     usage,
-		CostUSD:    cost,
-		Priced:     source != "",
-		CostSource: source,
-		Tool:       tool,
-		Metadata:   attrs,
+		ID:          s.SpanID,
+		TraceID:     s.TraceID,
+		ParentID:    s.ParentSpanID,
+		SessionID:   sessID,
+		Name:        s.Name,
+		Kind:        kind,
+		Status:      status,
+		Model:       model,
+		StartTime:   start,
+		EndTime:     end,
+		TTFTMs:      float64(parseNum(attrs, "ttft_ms", "first_content_ms")),
+		Effort:      attrs["effort"],
+		Speed:       attrs["speed"],
+		USInference: attrs["inference_geo"] == "us",
+		Tokens:      usage,
+		CostUSD:     cost,
+		Priced:      source != "",
+		CostSource:  source,
+		Tool:        tool,
+		Metadata:    attrs,
 	}
 }
 
@@ -206,12 +201,22 @@ func reportedCost(attrs map[string]string) (float64, string) {
 	return 0, ""
 }
 
+// Claude may resolve a requested alias or fall back to a different version.
+func requestModel(attrs map[string]string) string {
+	for _, name := range []string{"gen_ai.response.model", "model", "gen_ai.request.model", "llm.model_name"} {
+		if m := attrs[name]; m != "" {
+			return m
+		}
+	}
+	return ""
+}
+
 func extractOTLPUsage(attrs map[string]string) domain.TokenUsage {
 	return domain.TokenUsage{
 		InputTokens:              parseNum(attrs, "gen_ai.usage.input_tokens", "llm.token_count.prompt", "input_tokens"),
 		OutputTokens:             parseNum(attrs, "gen_ai.usage.output_tokens", "llm.token_count.completion", "output_tokens"),
-		CacheReadInputTokens:     parseNum(attrs, "gen_ai.usage.cache_read_input_tokens", "anthropic.cache_read_tokens", "cache_read_tokens"),
-		CacheCreationInputTokens: parseNum(attrs, "gen_ai.usage.cache_creation_input_tokens", "anthropic.cache_creation_tokens", "cache_creation_tokens"),
+		CacheReadInputTokens:     parseNum(attrs, "gen_ai.usage.cache_read_input_tokens", "anthropic.cache_read_tokens", "cache_read_tokens", "cache_read_input_tokens"),
+		CacheCreationInputTokens: parseNum(attrs, "gen_ai.usage.cache_creation_input_tokens", "anthropic.cache_creation_tokens", "cache_creation_tokens", "cache_creation_input_tokens"),
 	}
 }
 

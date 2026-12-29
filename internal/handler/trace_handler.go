@@ -43,7 +43,7 @@ func (h *TraceHandler) ListTraces(w http.ResponseWriter, r *http.Request) {
 					break
 				}
 			}
-			rows = append(rows, traceSummary{ID: t.ID, Session: t.SessionID, Name: t.Name, Model: model, Status: t.Status, At: t.StartTime.UnixMilli(), Duration: t.DurationMs, Cost: t.TotalCost, Tokens: t.TotalTokens.TotalTokens, Count: len(t.Spans), Tools: t.ToolCount})
+			rows = append(rows, traceSummary{ID: t.ID, Session: t.SessionID, Name: t.Name, Model: model, Status: t.Status, At: t.StartTime.UnixMilli(), Duration: t.DurationMs, Cost: t.TotalCost, Unpriced: t.Unpriced, Tokens: t.TotalTokens.TotalTokens, Count: len(t.Spans), Tools: t.ToolCount})
 		}
 		WriteSuccess(w, 200, rows, total)
 		return
@@ -98,9 +98,9 @@ func (h *TraceHandler) CreateTrace(w http.ResponseWriter, r *http.Request) {
 }
 
 type traceSummary struct {
-	ID, Session, Name, Model string
-	Status                   domain.SpanStatus
-	At                       int64
-	Duration, Cost           float64
-	Tokens, Count, Tools     int
+	ID, Session, Name, Model       string
+	Status                         domain.SpanStatus
+	At                             int64
+	Duration, Cost                 float64
+	Tokens, Count, Tools, Unpriced int
 }

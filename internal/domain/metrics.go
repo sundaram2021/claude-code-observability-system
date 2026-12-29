@@ -11,6 +11,7 @@ type ToolUsageStat struct {
 // ModelUsageStat tracks usage and expenditure per LLM model.
 type ModelUsageStat struct {
 	Model       string  `json:"model"`
+	Unpriced    int     `json:"unpriced,omitempty"`
 	Calls       int     `json:"calls"`
 	CostUSD     float64 `json:"costUsd"`
 	TotalTokens int     `json:"totalTokens"`
@@ -52,10 +53,15 @@ type SystemMetrics struct {
 	Models               []ModelUsageStat `json:"models"`
 }
 
+// Unpriced separates missing estimates from an explicit zero-dollar response.
+func (s *Span) Unpriced() bool {
+	return s.Kind == SpanKindGeneration && s.Tokens.TotalTokens > 0 && s.CostUSD == 0 && !s.Priced
+}
+
 // AddSpan incorporates a single span into running metrics.
 func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.TotalSpans++
-	if s.Kind == SpanKindGeneration && s.Tokens.TotalTokens > 0 && s.CostUSD == 0 && !s.Priced {
+	if s.Unpriced() {
 		sm.Unpriced++
 	}
 	sm.Tokens.InputTokens += s.Tokens.InputTokens
@@ -90,7 +96,7 @@ func (sm *SystemMetrics) FinalizeRates() {
 	if sm.TotalTraces > 0 {
 		sm.ErrorRate = (float64(sm.ErrorCount) / float64(sm.TotalTraces)) * 100.0
 	}
-	totalPrompt := sm.Tokens.InputTokens + sm.Tokens.CacheReadInputTokens
+	totalPrompt := sm.Tokens.InputTokens + sm.Tokens.CacheReadInputTokens + sm.Tokens.CacheCreationInputTokens
 	if totalPrompt > 0 {
 		sm.CacheHitRate = (float64(sm.Tokens.CacheReadInputTokens) / float64(totalPrompt)) * 100.0
 	}

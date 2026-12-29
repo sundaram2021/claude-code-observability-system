@@ -18,6 +18,8 @@ export const usd = (n) =>
           minimumFractionDigits: 2,
           maximumFractionDigits: n < 0.01 ? 9 : n < 0.1 ? 4 : 2,
         })
+export const estimated = (n, unpriced) =>
+  unpriced ? (n ? usd(n) + ' (partial)' : 'Unpriced') : usd(n)
 export const pct = (n) => (n == null ? '—' : n.toFixed(1) + '%')
 export const ms = (n) =>
   !n ? '—' : n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Number(n.toFixed(2)) + ' ms'

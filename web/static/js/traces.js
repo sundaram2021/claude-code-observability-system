@@ -4,6 +4,7 @@ import {
   url,
   number,
   usd,
+  estimated,
   pct,
   ms,
   time,
@@ -37,7 +38,7 @@ export async function traces(key, f, signal) {
             t,
           ) => `<tr><td><a href="#trace/${url(t.ID)}"><span class="clip">${esc(t.Model || t.Name || t.ID)}<small>${time(t.At)}</small></span></a></td>
         <td class="wide">${id(t.Session)}</td><td>${status(t.Status)}</td><td>${ms(t.Duration)}</td>
-        <td class="wide">${number(t.Tools)}</td><td class="wide">${number(t.Tokens)}</td><td class="wide">${esc(usd(t.Cost))}</td><td>${next}</td></tr>`,
+        <td class="wide">${number(t.Tools)}</td><td class="wide">${number(t.Tokens)}</td><td class="wide">${esc(estimated(t.Cost, t.Unpriced))}</td><td>${next}</td></tr>`,
         )
         .join('')}
     </tbody></table>`
@@ -63,7 +64,9 @@ function spanRow(s, start, span) {
     ['Cache writes', s.tokens.cacheCreationInputTokens],
     ['First token', s.ttftMs && ms(s.ttftMs)],
     ['Tokens / second', s.tokensPerSec?.toFixed(1)],
-    ['Estimated cost', (s.costUsd || s.priced) && usd(s.costUsd)],
+    ['Estimated cost', s.costUsd || s.priced ? usd(s.costUsd) : s.tokens.totalTokens && 'Unpriced'],
+    ['Speed', s.speed],
+    ['Inference', s.usInference && 'US only'],
     [
       'Cost source',
       {
@@ -103,7 +106,7 @@ export async function trace(key, signal) {
         number(t.totalTokens.totalTokens),
         pct(t.contextSaturationPct) + ' peak context',
       ],
-      ['cost', 'Estimated cost', usd(t.totalCost), usd(t.cacheSavingsUsd) + ' cache savings'],
+      ['cost', 'Estimated cost', estimated(t.totalCost, t.unpriced), usd(t.cacheSavingsUsd) + ' saved on reads'],
     ])}
     ${t.userPrompt || t.userOutput ? `<section class="body"><h2>Captured content</h2><pre>${esc(t.userPrompt)}</pre><pre>${esc(t.userOutput)}</pre></section>` : ''}
     <section class="timeline"><div class="heading"><h2>Timeline</h2><small>${spans.length} spans</small></div>

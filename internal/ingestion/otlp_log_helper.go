@@ -97,7 +97,7 @@ func parseNanoTime(nanoStr string) time.Time {
 func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *domain.Span {
 	attrs := flattenAttributes(rec.Attributes)
 	bodyStr := rec.Body.StringValue
-	eventName := attrs["event.name"]
+	eventName := strings.TrimPrefix(attrs["event.name"], "claude_code.")
 	if eventName == "" {
 		eventName = strings.TrimPrefix(bodyStr, "claude_code.")
 	}
@@ -134,8 +134,8 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 
 	kind := domain.SpanKindWorkflow
 	spanName := fmt.Sprintf("Event: %s", eventName)
-	model := attrs["model"]
-	if strings.TrimPrefix(eventName, "claude_code.") == "api_request" || eventName == "generation" {
+	model := requestModel(attrs)
+	if eventName == "api_request" || eventName == "generation" {
 		kind = domain.SpanKindGeneration
 		spanName = "LLM Generation"
 		if model != "" {
@@ -156,9 +156,16 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 		spanName = "Assistant Turn"
 	}
 
-	tokens := extractOTLPUsage(attrs)
-	enrichContextTokens(&tokens, attrs)
-	costUSD, source := reportedCost(attrs)
+	// Only model responses carry billable usage. Some lifecycle events also
+	// include a summary of earlier token counts.
+	var tokens domain.TokenUsage
+	var costUSD float64
+	var source string
+	if kind == domain.SpanKindGeneration {
+		tokens = extractOTLPUsage(attrs)
+		enrichContextTokens(&tokens, attrs)
+		costUSD, source = reportedCost(attrs)
+	}
 	status := domain.StatusSuccess
 	var tool *domain.ToolCall
 	if kind == domain.SpanKindTool {
@@ -183,7 +190,7 @@ func convertLogRecordToSpan(rec OTLPLogRecord, resAttrs map[string]string) *doma
 		AgentID: attrs["agent_id"], Model: model,
 		StartTime: startTime, EndTime: endTime, DurationMs: float64(durMs),
 		TTFTMs: ttftMs, TokensPerSec: tokensPerSec, Effort: attrs["effort"],
-		Speed: attrs["speed"], Tokens: tokens, CostUSD: costUSD,
+		Speed: attrs["speed"], USInference: attrs["inference_geo"] == "us", Tokens: tokens, CostUSD: costUSD,
 		Tool: tool, Metadata: attrs,
 	}
 }

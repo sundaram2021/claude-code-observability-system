@@ -4,6 +4,7 @@ import {
   url,
   number,
   usd,
+  estimated,
   pct,
   ms,
   time,
@@ -40,7 +41,8 @@ export async function sessions(signal) {
         at,
         started,
         tokens: r?.Tokens || t?.totalTokens,
-        cost: r?.Cost || t?.totalCost,
+        cost: r?.Tokens ? r.Cost : r?.Cost || t?.totalCost,
+        unpriced: r?.Tokens ? r.Unknown : t?.unpriced,
         duration: r?.Started && r.Ended ? (r.Ended - r.Started) / 1000 : null,
       }
     })
@@ -67,7 +69,7 @@ export function sessionTable(rows) {
       <td>${status(x.r)}</td><td class="wide">${id(x.r?.Project)}</td>
       <td>${usage ? number(x.r?.Tools) : ms(x.duration)}</td>
       <td class="wide">${number(usage ? x.tokens : x.r?.Tools)}</td>
-      <td class="wide">${usage ? esc(usd(x.cost)) : number(x.r?.Failures)}</td>
+      <td class="wide">${usage ? esc(estimated(x.cost, x.unpriced)) : number(x.r?.Failures)}</td>
       <td class="wide">${time(x.at)}</td><td>${next}</td></tr>`,
       )
       .join('')}
@@ -115,8 +117,8 @@ export function report(view, key) {
       [
         'cost',
         'Estimated cost',
-        usd(cost),
-        r?.Unknown ? r.Unknown + ' unpriced requests' : limits.join(' / ') || 'No budget set',
+        estimated(cost, x.unpriced),
+        x.unpriced ? x.unpriced + ' unpriced requests' : limits.join(' / ') || 'No budget set',
       ],
     ])}
     <div class="columns">

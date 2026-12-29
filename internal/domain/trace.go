@@ -49,6 +49,7 @@ type ToolCall struct {
 // Span represents a single unit of work in Claude Code observability.
 type Span struct {
 	AgentID      string            `json:"agentId,omitempty"`
+	USInference  bool              `json:"usInference,omitempty"`
 	CostSource   string            `json:"costSource,omitempty"`
 	Priced       bool              `json:"priced,omitempty"`
 	ID           string            `json:"id"`
@@ -102,6 +103,7 @@ type Trace struct {
 	RootSpan             *Span             `json:"rootSpan,omitempty"`
 	Spans                []*Span           `json:"spans"`
 	TotalTokens          TokenUsage        `json:"totalTokens"`
+	Unpriced             int               `json:"unpriced,omitempty"`
 	TotalCost            float64           `json:"totalCost"`
 	Metadata             map[string]string `json:"metadata,omitempty"`
 }

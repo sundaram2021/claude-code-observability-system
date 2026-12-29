@@ -129,16 +129,22 @@ func (s *MetricsService) aggregateTool(span *domain.Span, tools map[string]*doma
 }
 
 func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*domain.ModelUsageStat) {
-	if span.Model == "" || span.Kind != domain.SpanKindGeneration {
+	if span.Kind != domain.SpanKindGeneration {
 		return
 	}
 	m := span.Model
+	if m == "" {
+		m = "Unknown"
+	}
 	stat, exists := models[m]
 	if !exists {
 		stat = &domain.ModelUsageStat{Model: m}
 		models[m] = stat
 	}
 	stat.Calls++
+	if span.Unpriced() {
+		stat.Unpriced++
+	}
 	stat.CostUSD += span.CostUSD
 	stat.TotalTokens += span.Tokens.TotalTokens
 }

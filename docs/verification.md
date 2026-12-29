@@ -2,7 +2,7 @@
 
 Linux x64 · Go 1.24.6 · `GOMAXPROCS=6` · Claude Code 2.1.358
 
-The performance measurements below are from commit `1b792d4` before the cost precision change. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
+The performance measurements below use the packaged 1.1.1 build from this checkout. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
 
 ## Installed Claude Code
 
@@ -12,17 +12,17 @@ The performance measurements below are from commit `1b792d4` before the cost pre
 |---|---:|
 | Session starts / ends | 1,024 / 1,024 |
 | Unmatched sessions | 0 |
-| Total wall time | 47.452 s |
-| Median / p95 process wall time | 708 / 1,136 ms |
-| Collector CPU time | 2.25 s |
-| Collector peak RSS | 13.79 MiB |
+| Total wall time | 43.367 s |
+| Median / p95 process wall time | 665 / 991 ms |
+| Collector CPU time | 2.15 s |
+| Collector peak RSS | 14.55 MiB |
 
 This covers CLI startup, plugin loading and native lifecycle hooks. `/cost` runs locally. The CLI selected Haiku and made **zero model requests**. No live Haiku inference, provider billing or model quality result is claimed. The README recording uses a separate run with Chromium open. Its durations are measured between the hook arrivals inside the collector. Process wall time in this table additionally includes CLI startup and exit.
 
 ## Hook throughput and workflow
 
-- [The concurrent hook driver](../scripts/hook_load.py) started 32 sessions and launched 2,048 packaged tool hooks. It counted every invocation in the corresponding report. Total elapsed time including session hooks was 3.39 s. Median tool hook latency was 45.94 ms and p95 was 91.74 ms.
-- [The workflow test](../scripts/e2e.py) sent 308 tool events sequentially through the packaged launcher with a median of 6.93 ms and p95 of 13.62 ms. Most included 4 KiB of tool output. Hook measurements include client process startup, input parsing and the local HTTP round trip. Test inputs are generated in a disposable project. No model is involved.
+- [The concurrent hook driver](../scripts/hook_load.py) started 32 sessions and launched 2,048 packaged tool hooks. It counted every invocation in the corresponding report. Total elapsed time including session hooks was 3.21 s. Median tool hook latency was 43.13 ms and p95 was 82.38 ms.
+- [The workflow test](../scripts/e2e.py) sent 308 tool events sequentially through the packaged launcher with a median of 13.87 ms and p95 of 32.06 ms. Most included 4 KiB of tool output. Hook measurements include client process startup, input parsing and the local HTTP round trip. Test inputs are generated in a disposable project. No model is involved.
 - It checked retry hints, duplicate log delivery, redaction, budget and context alerts, overlapping sessions, restart recovery, and operation with the collector offline. Approval tests used a pseudo-terminal and checked that a piped approval failed, existing instructions survived and a Stop hook asked for verification only once.
 - Chromium exercised the overview, chart controls, search, trace filters, export, scoring, comparisons in Learning, and all six navigation destinations at a 390 px viewport. A three-second idle check recorded zero additional HTTP requests with the event stream open.
 
@@ -32,14 +32,14 @@ Each run started a fresh server and sent 500 sequential OTLP JSON requests to `/
 
 | Measurement | Main at `fe90486` | PR #2 |
 |---|---:|---:|
-| Acknowledge 500 requests | 2.619 s | 0.176 s |
-| Requests per second | 191 | 2,838 |
-| p95 request latency | 9.900 ms | 0.777 ms |
-| Collector CPU time | 3.78 s | 0.12 s |
-| Sampled peak RSS | 13.45 MiB | 10.85 MiB |
+| Acknowledge 500 requests | 3.925 s | 0.178 s |
+| Requests per second | 127 | 2,807 |
+| p95 request latency | 16.563 ms | 0.996 ms |
+| Collector CPU time | 5.18 s | 0.10 s |
+| Sampled peak RSS | 13.52 MiB | 11.14 MiB |
 | Failed requests | 0 | 0 |
 
-The median acknowledgement rate increased **14.9× on this short workload**. Main rewrites history on each ingest. PR #2 acknowledges in memory and batches snapshots every two seconds. This measurement excludes startup and shutdown, including the final flush. The short runs on PR #2 finish before the first scheduled snapshot. A crash can lose recent updates.
+The median acknowledgement rate increased **22.1× on this short workload**. Main rewrites history on each ingest. PR #2 acknowledges in memory and batches snapshots every two seconds. This measurement excludes startup and shutdown, including the final flush. The short runs on PR #2 finish before the first scheduled snapshot. A crash can lose recent updates.
 
 ## Mixed collector traffic
 
@@ -47,15 +47,15 @@ The median acknowledgement rate increased **14.9× on this short workload**. Mai
 
 | Clients | Requests | Failures | Requests/s | p50 | p95 | p99 | Peak RSS |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 64 | 3,000,000 | 0 | 41,200 | 0.777 ms | 4.620 ms | 8.423 ms | 21.82 MiB |
-| 128 | 1,000,000 | 0 | 47,598 | 1.271 ms | 7.645 ms | 12.211 ms | 28.54 MiB |
-| 512 | 200,000 | 0 | 15,383 | 14.610 ms | 96.505 ms | 204.695 ms | 42.60 MiB |
+| 64 | 3,000,000 | 0 | 37,843 | 0.798 ms | 4.978 ms | 9.864 ms | 24.54 MiB |
+| 128 | 1,000,000 | 0 | 39,439 | 1.453 ms | 9.217 ms | 16.428 ms | 25.75 MiB |
+| 512 | 200,000 | 0 | 11,842 | 23.419 ms | 101.261 ms | 225.334 ms | 39.72 MiB |
 
 | Clients | Wall time | Collector CPU | Tool events | Test tokens |
 |---:|---:|---:|---:|---:|
-| 64 | 72.816 s | 256.94 s | 1,500,000 | 1,800,000,000 |
-| 128 | 21.009 s | 75.00 s | 500,000 | 600,000,000 |
-| 512 | 13.001 s | 51.86 s | 100,000 | 120,000,000 |
+| 64 | 79.274 s | 266.46 s | 1,500,000 | 1,800,000,000 |
+| 128 | 25.356 s | 83.92 s | 500,000 | 600,000,000 |
+| 512 | 16.889 s | 60.77 s | 100,000 | 120,000,000 |
 
 The driver checked **2,100,000 tool events and 2,520,000,000 test tokens** in total. The 512-client run used `MAX_SESSIONS=600` to retain every client. The 32 MiB Go memory target is soft. Higher concurrency increased tail latency and memory use.
 
@@ -73,6 +73,7 @@ go test -race -count=1 ./...
 go vet ./...
 bash scripts/build.sh
 claude plugin validate .
+python3 -B scripts/verify_install.py
 python3 -B scripts/claude_load.py --sessions 1024 --parallel 16
 python3 -B scripts/hook_load.py
 python3 -B scripts/e2e.py
@@ -87,6 +88,26 @@ MAX_SESSIONS=600 bash scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load
 To compare with main, build `./cmd/server` at `fe90486` with `go build -trimpath -ldflags="-s -w" -o /tmp/observer-main ./cmd/server`. Substitute that binary in the 500-request command and alternate builds three times. The mixed workload requires the new hook endpoint.
 
 For browser checks, install Python Playwright with Chromium and run `python3 -B scripts/e2e.py --browser`. Set `CHROMIUM` to an existing browser executable if needed. Runtime testing was on Linux x64. The other bundles were cross-compiled.
+
+## Model pricing and installation
+
+[`scripts/verify_install.py`](../scripts/verify_install.py) installs the checkout through the Claude Code marketplace in a temporary Linux profile. It checks the installed version, runs two local `/cost` sessions, verifies hook delivery and exporter setup, then checks prices on the installed collector. It also tests uninstall, marketplace removal and automatic shutdown. There are no paid model calls.
+
+The test uses a separate decimal calculation from the [published USD rates](https://platform.claude.com/docs/en/about-claude/pricing) checked on December 29, 2026. **225 cases passed**, each delivered twice. It compares individual requests, per-model aggregates, session reports, exported traces and dashboard metrics. The records stay in disposable storage.
+
+| Family | Versions checked |
+|---|---|
+| Haiku | 4.5, 5.5 |
+| Sonnet | 4, 4.5, 4.6, 5, 5.5, 5.6 |
+| Opus | 4, 4.1, 4.5, 4.6, 4.7, 4.8, 5, 5.5, 5.6 |
+| Fable and Mythos | 5, 5.1, 5.2 for each |
+
+The 23 entries include deprecated and access-restricted models. The test verifies pricing arithmetic and telemetry handling without requiring access to each model. The live Windows check below covers Haiku 5.5 only.
+
+- Each test checks input, output, cache reads, five-minute writes and one-hour writes separately and together. Combined cache writes are counted once. The cache hit rate divides reads by all input including writes. Read savings show the discount on hits before cache write premiums.
+- The fallback uses the resolved version, including dated API, Bedrock and Google Cloud identifiers. Configurable aliases alone do not fix a version. A reported amount, including zero, works even for an unknown model. Unpriced requests still contribute tokens.
+- Fast mode uses the published premium for Opus 5, 5.5 and 5.6, Fable 5.2 and Mythos 5.2. US-only inference applies a 10% premium on eligible models when `inference_geo=us` is explicitly present. A provider’s regional prefix alone does not select this premium.
+- The fallback assumes five minutes for writes without a lifetime. It uses public API token rates, excluding provider-specific rates, separate tool fees and account discounts. A local estimate cannot reconcile a provider invoice. Update the price table and its independent checks together when rates change.
 
 ## Haiku 5.5 accuracy
 

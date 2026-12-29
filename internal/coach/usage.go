@@ -28,7 +28,7 @@ func (e *Engine) Observe(p *domain.Span) {
 	if s.fraction(e.policy) >= .8 {
 		s.Issues["budget"] = 1
 	}
-	if p.CostUSD == 0 && !p.Priced && p.Tokens.TotalTokens > 0 {
+	if p.Unpriced() {
 		s.Unknown++
 	}
 	if p.AgentID != "" {

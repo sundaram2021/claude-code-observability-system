@@ -33,3 +33,37 @@ func TestOTLPReportedCost(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageOnlyOnModelResponses(t *testing.T) {
+	attrs := []OTLPAttribute{
+		{Key: "gen_ai.request.model", Value: OTLPValue{StringValue: "opus"}},
+		{Key: "gen_ai.response.model", Value: OTLPValue{StringValue: "claude-opus-5-6"}},
+		{Key: "cost_usd", Value: OTLPValue{DoubleValue: .000000237}},
+		{Key: "cost_usd_micros", Value: OTLPValue{IntValue: 0}},
+		{Key: "input_tokens", Value: OTLPValue{IntValue: float64(1000000)}},
+		{Key: "inference_geo", Value: OTLPValue{StringValue: "us"}},
+		{Key: "request_id", Value: OTLPValue{StringValue: "abc"}},
+	}
+	for _, event := range []string{"api_request", "claude_code.api_request", "tool_result", "api_error", "user_prompt"} {
+		record := OTLPLogRecord{Attributes: append(attrs, OTLPAttribute{Key: "event.name", Value: OTLPValue{StringValue: event}})}
+		s := convertLogRecordToSpan(record, nil)
+		if event == "api_request" || event == "claude_code.api_request" {
+			if s.ID != "api_abc" || s.Model != "claude-opus-5-6" || !s.USInference || s.CostUSD != .000000237 || s.Tokens.InputTokens != 1000000 {
+				t.Fatalf("%s: %+v", event, s)
+			}
+		} else if s.CostUSD != 0 || s.Priced || s.Tokens.InputTokens != 0 {
+			t.Fatalf("non-generation usage on %s", event)
+		}
+	}
+	s := convertOTLPSpan(OTLPSpan{Name: "claude_code.llm_request", Attributes: attrs}, nil)
+	if s.Model != "claude-opus-5-6" || s.CostUSD != .000000237 || s.CostSource != "cost_usd" || !s.USInference {
+		t.Fatalf("incorrect span: %+v", s)
+	}
+}
+
+func TestMissingModelDoesNotGuessSonnet(t *testing.T) {
+	tr := ParseClaudeEvent(&ClaudeEventPayload{Tokens: ClaudeTokenUsage{InputTokens: 13}})
+	if len(tr.Spans) != 2 || tr.Spans[1].Model != "" || tr.Spans[1].Tokens.InputTokens != 13 {
+		t.Fatal(tr.Spans)
+	}
+}

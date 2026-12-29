@@ -116,7 +116,7 @@ export function overview(m, rows, metric, range) {
       m.unpriced
         ? m.unpriced + ' unpriced requests'
         : hasUsage
-          ? usd(m.totalCacheSavingsUsd) + ' cache savings'
+          ? usd(m.totalCacheSavingsUsd) + ' saved on reads'
           : 'No usage reported',
     ],
   ])
@@ -162,7 +162,7 @@ export function analytics(m) {
         'tokens',
         'Cache hit rate',
         t.totalTokens ? pct(m.cacheHitRate) : '—',
-        usd(m.totalCacheSavingsUsd) + ' estimated savings',
+        usd(m.totalCacheSavingsUsd) + ' saved on reads',
       ],
     ]) +
     breakdown(
@@ -170,7 +170,12 @@ export function analytics(m) {
       ['Model', 'Requests', 'Tokens', 'Est. cost'],
       m.models
         .sort((a, b) => b.costUsd - a.costUsd)
-        .map((x) => [x.model, number(x.calls), number(x.totalTokens), usd(x.costUsd)]),
+        .map((x) => [
+          x.model,
+          number(x.calls),
+          number(x.totalTokens),
+          x.unpriced === x.calls ? 'Unpriced' : usd(x.costUsd) + (x.unpriced ? ' (partial)' : ''),
+        ]),
     ) +
     breakdown(
       'Tools',

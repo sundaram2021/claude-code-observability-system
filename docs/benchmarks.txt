@@ -1,49 +1,56 @@
-Claude Code 2.1.358, native /cost, no inference
+Claude Code plugin 1.1.1 / Linux x64 / Go 1.24.6 / Claude Code 2.1.358
+Packaged workflow, Chromium, local CLI /cost, hook and collector load checks
+
+308 real tool hooks, p50=13.87ms p95=32.06ms
+Dashboard passed. Zero requests in 3 seconds idle.
+Two-request pricing, replay, export and session checks passed.
+Approval, replay protection, auto-stop, restart and offline checks passed.
 {
   "clients": 1024,
   "parallel": 16,
-  "elapsed_s": 47.452,
-  "median_s": 0.708,
-  "p95_s": 1.136,
+  "elapsed_s": 43.367,
+  "median_s": 0.665,
+  "p95_s": 0.991,
   "starts": 1024,
   "ends": 1024,
-  "collector_cpu_s": 2.25,
-  "collector_peak_mib": 13.79
+  "collector_cpu_s": 2.15,
+  "collector_peak_mib": 14.55
 }
-
-Packaged hook processes, generated input
-32 sessions, 2048 hooks, 3.39s incl. lifecycle, p50=45.94ms p95=91.74ms
-
-Workflow and browser, isolated test inputs
-308 real tool hooks, p50=6.93ms p95=13.62ms
-Dashboard passed. Zero requests in 3 seconds idle.
-Approval, replay protection, auto-stop, restart and offline checks passed.
-
-Collector, generated HTTP traffic, ../baseline built from fe90486
-1 ../baseline
+32 sessions, 2048 hooks, 3.21s incl. lifecycle, p50=43.13ms p95=82.38ms
 CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=2.619 req/s=191 p50=4.458ms p95=9.900ms p99=30.088ms cpu_ticks=378 sampled_peak_RSS=13.39MiB
-1 bin/server-linux-amd64
+requests=500 concurrency=1 failed=0 seconds=0.135 req/s=3693 p50=0.215ms p95=0.645ms p99=1.325ms cpu_ticks=10 sampled_peak_RSS=11.02MiB
 CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=0.157 req/s=3193 p50=0.253ms p95=0.671ms p99=1.244ms cpu_ticks=11 sampled_peak_RSS=10.79MiB
-2 ../baseline
-CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=2.555 req/s=196 p50=4.603ms p95=9.331ms p99=18.924ms cpu_ticks=364 sampled_peak_RSS=13.54MiB
-2 bin/server-linux-amd64
-CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=0.176 req/s=2838 p50=0.269ms p95=0.777ms p99=1.834ms cpu_ticks=12 sampled_peak_RSS=10.85MiB
-3 ../baseline
-CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=2.810 req/s=178 p50=4.565ms p95=14.208ms p99=21.611ms cpu_ticks=395 sampled_peak_RSS=13.45MiB
-3 bin/server-linux-amd64
-CPU ticks/second: 100
-requests=500 concurrency=1 failed=0 seconds=0.283 req/s=1769 p50=0.299ms p95=1.599ms p99=7.681ms cpu_ticks=20 sampled_peak_RSS=11.29MiB
-CPU ticks/second: 100
-requests=3000000 concurrency=64 failed=0 seconds=72.816 req/s=41200 p50=0.777ms p95=4.620ms p99=8.423ms cpu_ticks=25694 sampled_peak_RSS=21.82MiB
+requests=3000000 concurrency=64 failed=0 seconds=79.274 req/s=37843 p50=0.798ms p95=4.978ms p99=9.864ms cpu_ticks=26646 sampled_peak_RSS=24.54MiB
 sessions=64 tools=1500000 tokens=1800000000
 CPU ticks/second: 100
-requests=1000000 concurrency=128 failed=0 seconds=21.009 req/s=47598 p50=1.271ms p95=7.645ms p99=12.211ms cpu_ticks=7500 sampled_peak_RSS=28.54MiB
+requests=1000000 concurrency=128 failed=0 seconds=25.356 req/s=39439 p50=1.453ms p95=9.217ms p99=16.428ms cpu_ticks=8392 sampled_peak_RSS=25.75MiB
 sessions=128 tools=500000 tokens=600000000
 CPU ticks/second: 100
-requests=200000 concurrency=512 failed=0 seconds=13.001 req/s=15383 p50=14.610ms p95=96.505ms p99=204.695ms cpu_ticks=5186 sampled_peak_RSS=42.60MiB
+requests=200000 concurrency=512 failed=0 seconds=16.889 req/s=11842 p50=23.419ms p95=101.261ms p99=225.334ms cpu_ticks=6077 sampled_peak_RSS=39.72MiB
 sessions=512 tools=100000 tokens=120000000
+All workloads completed.
+
+Three alternating rounds against main (../baseline built from fe90486)
+Round 1 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=4.705 req/s=106 p50=7.736ms p95=20.528ms p99=28.548ms cpu_ticks=612 sampled_peak_RSS=13.53MiB
+Round 1 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.316 req/s=1582 p50=0.341ms p95=2.395ms p99=3.152ms cpu_ticks=19 sampled_peak_RSS=11.14MiB
+Round 2 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=3.925 req/s=127 p50=7.050ms p95=16.563ms p99=22.449ms cpu_ticks=518 sampled_peak_RSS=13.41MiB
+Round 2 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.178 req/s=2807 p50=0.250ms p95=0.996ms p99=1.746ms cpu_ticks=10 sampled_peak_RSS=10.77MiB
+Round 3 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=3.552 req/s=141 p50=6.304ms p95=15.748ms p99=19.516ms cpu_ticks=460 sampled_peak_RSS=13.52MiB
+Round 3 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.137 req/s=3654 p50=0.213ms p95=0.610ms p99=1.398ms cpu_ticks=10 sampled_peak_RSS=11.14MiB
+
+Isolated marketplace install and generated pricing records
+Marketplace install, two Claude Code launches, telemetry setup and session hooks passed.
+23 models, 225 cases delivered twice. Per-request prices, totals, sources, cache counts and replay checks passed.
+Plugin removal and automatic shutdown passed.
