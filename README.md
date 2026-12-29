@@ -12,6 +12,8 @@ See which tools failed, what a session cost, and whether Claude ran tests after 
 
 ## Installation
 
+**Choose one installation.** The GitHub marketplace commands below include the collector. If you're using the [directory bundle](directory/agent-observability/README.md), follow the [one-time collector setup](docs/collector.md) instead. Its terminal command is `claude-observe` wherever this guide uses `observe`.
+
 You need [Claude Code](https://code.claude.com/docs/en/setup), Git and Bash. On Windows x64, install [Git for Windows](https://git-scm.com/download/win) for Git Bash. You can run the install commands from PowerShell. Linux and macOS support x64 and ARM64. The [native binaries](docs/checksums.sha256) are included. Go and Python are only needed for development.
 
 ### 1. Install the plugin
@@ -111,7 +113,9 @@ Use your usual Claude Code model. Each request uses Claude’s decimal USD estim
 
 ## Benchmarks
 
-Measured on Linux x64 with plugin 1.1.1, Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
+[Version 1.1.2 results](docs/verification.md#directory-release-checks) cover both installation paths. Each recorded all 1,024 Claude Code sessions and 2,048 tool hooks. The shared collector processed 4.2 million generated HTTP requests with zero failures.
+
+The earlier baseline below was measured on Linux x64 with plugin 1.1.1, Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
 
 | Workload | Result | Median | p95 |
 |---|---|---:|---:|
@@ -144,10 +148,10 @@ The collector listens on loopback. Raw prompts, assistant text and tool inputs a
 | `OBS_AGENT_TOKENS` | 50,000 | Warn on a large subagent request total |
 | `OBS_CONTEXT_TOKENS` | 200,000 | Fallback when logs omit the context limit |
 | `MAX_TRACES` / `MAX_SESSIONS` | 1,000 / 200 | Limit retained turns and session reports |
-| `OBS_CAPTURE_CONTENT` | 0 | Set to 1 to retain content supplied by the exporter |
+| `OBS_CAPTURE_CONTENT` | 0 | GitHub install only. Set to 1 to retain exported content |
 | `PORT` | 3456 | Local dashboard and collector port |
 
-The plugin preserves a different exporter destination. Verification can miss external tests and custom commands.
+The plugin preserves a different exporter destination. See [directory privacy and retention](directory/agent-observability/PRIVACY.md). Verification can miss external tests and custom commands.
 
 <details>
 <summary>Lifecycle, storage and cleanup</summary>

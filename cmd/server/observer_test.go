@@ -82,3 +82,38 @@ func TestRestoreAndClear(t *testing.T) {
 		t.Fatal("resurrected deleted traces")
 	}
 }
+
+func TestCollectorDistribution(t *testing.T) {
+	for _, tc := range []struct {
+		exe       string
+		companion bool
+	}{
+		{"claude-observe", true}, {"/home/local bin/claude-observe", true},
+		{"CLAUDE-OBSERVE.EXE", true}, {"server-windows-amd64.exe", false}, {"server-linux-amd64", false},
+		{"other-claude-observe", false},
+	} {
+		t.Run(tc.exe, func(t *testing.T) {
+			saved := os.Args
+			defer func() { os.Args = saved }()
+			os.Args = []string{tc.exe}
+			t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+			t.Setenv("OBS_CAPTURE_CONTENT", "1")
+			if captureContent() == tc.companion {
+				t.Fatal("unexpected raw capture mode")
+			}
+			cfg := config.Load()
+			cfg.Host = "localhost"
+			srv, _, flush := build(cfg, nil)
+			defer flush()
+			w := httptest.NewRecorder()
+			srv.Handler.ServeHTTP(w, httptest.NewRequest("GET", "/api/v1/coach", nil))
+			var result struct{ Companion bool }
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil || result.Companion != tc.companion {
+				t.Fatalf("incorrect dashboard commands: %v %s", err, w.Body)
+			}
+			if tc.companion && !strings.HasPrefix(srv.Addr, "127.0.0.1:") {
+				t.Fatalf("companion address %s", srv.Addr)
+			}
+		})
+	}
+}

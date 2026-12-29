@@ -6,18 +6,23 @@ from pathlib import Path
 import socket
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
 
+from directory_test import dispatchers, install_for_test
+
 OBS = Path(__file__).resolve().parents[1] / "bin" / "observe"
 WORKERS, CALLS = 32, 64
+HOOKS = dispatchers() if "--directory" in sys.argv else {}
 
 
 def session(worker):
     def hook(kind, **kw):
         payload = dict(session_id=f"worker-{worker}", cwd=home, hook_event_name=kind, **kw)
-        r = subprocess.run([OBS, "hook"], check=True, timeout=5, env=env,
+        command = HOOKS[kind] if HOOKS else [OBS, "hook"]
+        r = subprocess.run(command, check=True, timeout=5, env=env,
                            input=json.dumps(payload), text=True, capture_output=True)
         return json.loads(r.stdout)
 
@@ -42,6 +47,8 @@ with tempfile.TemporaryDirectory() as home:
     url = f"http://127.0.0.1:{port}/api/v1/coach"
     env = dict(PATH=os.environ["PATH"], HOME=home, PORT=str(port), HOST="127.0.0.1",
                OBS_CONFIGURE="0", CLAUDE_CONFIG_DIR=home)
+    if HOOKS:
+        OBS = install_for_test(home, env)
     proc = subprocess.Popen([OBS], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(100):

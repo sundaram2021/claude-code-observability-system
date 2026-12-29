@@ -32,6 +32,10 @@ func policy() coach.Policy {
 	}
 	return coach.Policy{USD: usd, Tokens: tokens, AgentTokens: agent}
 }
+func captureContent() bool {
+	return !isCompanion(os.Args[0]) && os.Getenv("OBS_CAPTURE_CONTENT") == "1"
+}
+
 func history(cfg *config.Config, store *repository.MemoryStore) (*coach.Engine, func(), func()) {
 	path := filepath.Join(configDir(), "observability_traces_v2.json")
 	input := path
@@ -42,6 +46,7 @@ func history(cfg *config.Config, store *repository.MemoryStore) (*coach.Engine, 
 	if err != nil {
 		log.Println("trace history:", err)
 	}
+	capture := captureContent()
 	for i := len(rows) - 1; i >= 0; i-- {
 		t := rows[i]
 		if t == nil {
@@ -60,7 +65,7 @@ func history(cfg *config.Config, store *repository.MemoryStore) (*coach.Engine, 
 		if !valid {
 			continue
 		}
-		if os.Getenv("OBS_CAPTURE_CONTENT") != "1" {
+		if !capture {
 			t.Redact()
 		}
 		_ = store.SaveTrace(t)

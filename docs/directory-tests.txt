@@ -1,0 +1,41 @@
+Agent Observability 1.1.2, Linux x64, GOMAXPROCS=6, Go 1.24.6, Claude Code 2.1.358
+Native /cost sessions and generated tool hook payloads
+Mode --directory
+{
+  "clients": 1024,
+  "parallel": 16,
+  "elapsed_s": 50.018,
+  "median_s": 0.725,
+  "p95_s": 1.272,
+  "starts": 1024,
+  "ends": 1024,
+  "collector_cpu_s": 1.93,
+  "collector_peak_mib": 14.0
+}
+32 sessions, 2048 hooks, 4.14s incl. lifecycle, p50=57.13ms p95=102.52ms
+Mode GitHub
+{
+  "clients": 1024,
+  "parallel": 16,
+  "elapsed_s": 54.937,
+  "median_s": 0.793,
+  "p95_s": 1.4,
+  "starts": 1024,
+  "ends": 1024,
+  "collector_cpu_s": 1.84,
+  "collector_peak_mib": 13.48
+}
+32 sessions, 2048 hooks, 5.52s incl. lifecycle, p50=66.85ms p95=172.27ms
+Done
+
+Collector load test with generated hook and OTLP requests
+CPU ticks/second: 100
+requests=3000000 concurrency=64 failed=0 seconds=129.695 req/s=23131 p50=1.046ms p95=9.254ms p99=24.300ms cpu_ticks=29211 sampled_peak_RSS=23.91MiB
+sessions=64 tools=1500000 tokens=1800000000
+CPU ticks/second: 100
+requests=1000000 concurrency=128 failed=0 seconds=25.975 req/s=38499 p50=1.550ms p95=9.689ms p99=16.278ms cpu_ticks=7515 sampled_peak_RSS=26.62MiB
+sessions=128 tools=500000 tokens=600000000
+CPU ticks/second: 100
+requests=200000 concurrency=512 failed=0 seconds=25.151 req/s=7952 p50=29.961ms p95=136.907ms p99=224.599ms cpu_ticks=4315 sampled_peak_RSS=35.48MiB
+sessions=512 tools=100000 tokens=120000000
+Collector load test passed

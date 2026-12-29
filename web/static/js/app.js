@@ -30,17 +30,24 @@ $('nav').innerHTML = Object.entries(pages)
   .map(([k, v]) => `<a href="#${k}">${icon(k)}${v}</a>`)
   .join('')
 
-function setup() {
+function setup({ companion }) {
+  const cli = companion ? 'claude-observe' : 'observe'
+  const installation = companion
+    ? `<p>The directory plugin uses the local collector on your PATH. Check it in Bash or Git Bash before starting Claude Code.</p>
+       ${command('type -P claude-observe')}
+       <p>Keep only one copy of the plugin enabled. Start Claude Code from the project you want to observe.</p>
+       ${command('claude')}`
+    : `<p>For a local checkout, save the plugin path and add its commands to this Bash session.</p>
+       ${command('export OBSERVER="$PWD" PATH="$PWD/bin:$PATH"')}
+       <p>Switch to the project you want to observe and launch Claude Code. Skip this flag if the marketplace plugin is enabled.</p>
+       ${command('claude --plugin-dir "$OBSERVER"')}`
   return `<section class="guide body"><h2>Connect a project</h2>
-    <p>From your plugin checkout in Bash, save the path and add its commands to this shell.</p>
-    ${command('export OBSERVER="$PWD" PATH="$PWD/bin:$PATH"')}
-    <p>Switch to the project you want to observe. Start Claude Code with the plugin enabled.</p>
-    ${command('claude --plugin-dir "$OBSERVER"')}
+    ${installation}
     <p>Restart Claude Code once to load telemetry settings. Run a task. Hooks produce session reports, and the log exporter supplies traces, tokens and costs.</p>
     <h2>Missing usage data?</h2><p>Check the collector in your terminal. With an existing exporter, route Claude Code OTLP JSON logs to <code>${location.origin}/v1/logs</code>.</p>
-    ${command('observe status')}
+    ${command(cli + ' status')}
     <h2>Local storage</h2><p>The collector strips prompt and tool content by default. To keep this dashboard available after Claude Code exits, start the collector before your next session.</p>
-    ${command('observe start')}</section>`
+    ${command(cli + ' start')}</section>`
 }
 
 function route() {
@@ -89,7 +96,7 @@ async function render(signal) {
   const metrics = async () => (await api('metrics?window=' + range, { signal })).data
   switch (page) {
     case 'setup':
-      return setup()
+      return setup(await api('coach', { signal }))
     case 'analytics':
       return analytics(await metrics())
     case 'traces':

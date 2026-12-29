@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "agent-observability-marketplace",
-  "description": "Official marketplace for Agent Observability Plugin",
+  "description": "Claude Code observability tools maintained by Sundaram Kumar Jha",
   "owner": {
     "name": "Sundaram Kumar Jha",
     "email": "jhasundarm@gmail.com"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "agent-observability",
-      "description": "Real-time local observability dashboard and waterfall traces for Claude Code. Monitors tokens, latency, prompt cache ROI, context saturation, and tool execution.",
+      "description": "Local Claude Code session reports, tool failures, token and cost estimates, and verification checks.",
       "author": {
         "name": "Sundaram Kumar Jha",
         "email": "jhasundarm@gmail.com"

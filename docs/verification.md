@@ -2,7 +2,39 @@
 
 Linux x64 · Go 1.24.6 · `GOMAXPROCS=6` · Claude Code 2.1.358
 
-The performance measurements below use the packaged 1.1.1 build from this checkout. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
+## Directory release checks
+
+Version 1.1.2 was tested on Linux x64 on December 29, 2026. Download the [raw load results](directory-tests.txt), check the [binary digests](checksums.sha256) or follow the [submission guide](directory.md). These checks run offline with respect to inference. The reviewer portal and a new paid model run were outside this test.
+
+| Workload per package | Directory | GitHub marketplace |
+|---|---:|---:|
+| Claude Code `/cost` sessions started and ended | 1,024 / 1,024 | 1,024 / 1,024 |
+| Process wall time, median / p95 | 725 / 1,272 ms | 793 / 1,400 ms |
+| Collector CPU / peak RSS during CLI load | 1.93 s / 14.00 MiB | 1.84 s / 13.48 MiB |
+| Tool hooks recorded with 32 concurrent sessions | 2,048 | 2,048 |
+| Pricing cases replayed twice | 225 passed | 225 passed |
+
+The two packages use the same Go collector. With 64, 128 and 512 clients it handled **4.2 million generated requests with zero failures**. The driver reconciled 2.1 million tools and 2.52 billion test tokens. Collector throughput was 23,131, 38,499 and 7,952 requests/s respectively. Peak sampled RSS reached 35.48 MiB at 512 clients. These are individual runs on shared hardware. Some workloads overlapped, so avoid comparing their speeds directly. An earlier benchmark attempt stopped before sending traffic. The harness now prints the server log on startup failure.
+
+Both installations passed the marketplace install, restart, telemetry, approval, export, removal and shutdown checks in temporary profiles. Chromium covered desktop and mobile layouts. The Go suite passed 131 tests including subtests, both normally and with race detection. The directory test uses a temporary marketplace containing only the submitted folder. It also checks a damaged binary, a conflicting file and a symlink. The other operating systems and architectures were cross-compiled. Windows-style line endings were tested in Bash on Linux.
+
+### Check a release locally
+
+Use the prerequisites in [Reproduce](#reproduce), plus Python Playwright with Chromium for the dashboard. The archive check reads the committed Git tree. Pass `--staged` to check the index before committing. Other scripts use the working tree.
+
+```bash
+python3 -B scripts/check_directory.py
+claude plugin validate . --strict
+sha256sum -c docs/checksums.sha256
+python3 -B scripts/verify_install.py --directory
+python3 -B scripts/claude_load.py --directory --sessions 1024 --parallel 16
+python3 -B scripts/hook_load.py --directory
+python3 -B scripts/e2e.py --directory --browser
+```
+
+## Earlier benchmark baseline
+
+The performance measurements below use the packaged 1.1.1 build at [1f72c05](https://github.com/sundaram2021/claude-code-observability-system/tree/1f72c058623ebf06ddcd3ddff6fa26c9b90aa61b). They use temporary configuration directories. See the [original output](benchmarks.txt). Results depend on hardware, system load and storage.
 
 ## Installed Claude Code
 
@@ -30,7 +62,7 @@ This covers CLI startup, plugin loading and native lifecycle hooks. `/cost` runs
 
 Each run started a fresh server and sent 500 sequential OTLP JSON requests to `/v1/logs`. Each record had 1,000 input and 200 output tokens. Values are medians of three alternating runs per build on the same machine.
 
-| Measurement | Main at `fe90486` | PR #2 |
+| Measurement | Main at `fe90486` | Version 1.1.1 |
 |---|---:|---:|
 | Acknowledge 500 requests | 3.925 s | 0.178 s |
 | Requests per second | 127 | 2,807 |
@@ -39,7 +71,7 @@ Each run started a fresh server and sent 500 sequential OTLP JSON requests to `/
 | Sampled peak RSS | 13.52 MiB | 11.14 MiB |
 | Failed requests | 0 | 0 |
 
-The median acknowledgement rate increased **22.1× on this short workload**. Main rewrites history on each ingest. PR #2 acknowledges in memory and batches snapshots every two seconds. This measurement excludes startup and shutdown, including the final flush. The short runs on PR #2 finish before the first scheduled snapshot. A crash can lose recent updates.
+The median acknowledgement rate increased **22.1× on this short workload**. The older build rewrites history on each ingest. Version 1.1.1 acknowledges in memory and batches snapshots every two seconds. This measurement excludes startup and shutdown, including the final flush. The short runs on version 1.1.1 finish before the first scheduled snapshot. A crash can lose recent updates.
 
 ## Mixed collector traffic
 

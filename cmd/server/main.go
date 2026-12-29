@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,8 +33,21 @@ func BuildServerWithShutdown(cfg *config.Config, onShutdown func()) (*http.Serve
 	srv, bus, _ := build(cfg, onShutdown)
 	return srv, bus
 }
+
+// The standalone companion and the bundled launcher use the identical Go
+// executable. Never put arbitrary executable names into copyable commands.
+func isCompanion(executable string) bool {
+	name := strings.ToLower(filepath.Base(executable))
+	return name == "claude-observe" || name == "claude-observe.exe"
+}
+
 func build(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventBus, func()) {
 	debug.SetMemoryLimit(32 << 20)
+	companion := isCompanion(os.Args[0])
+	if companion {
+		// Also protect a companion launched directly with "start".
+		cfg.Host = "127.0.0.1"
+	}
 
 	store := repository.NewMemoryStore(cfg.MaxTraces, cfg.MaxSessions)
 	engine, dirty, flush := history(cfg, store)
@@ -40,14 +55,14 @@ func build(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventB
 
 	eventBus := service.NewEventBus()
 	traceSvc := service.NewTraceService(store, eventBus)
-	if os.Getenv("OBS_CAPTURE_CONTENT") != "1" {
+	if !captureContent() {
 		traceSvc.MetadataOnly()
 	}
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
 	scoreSvc := service.NewScoreService(scoreStore, store)
 
-	observer := &handler.CoachHandler{Engine: engine, Bus: eventBus, Dirty: dirty}
+	observer := &handler.CoachHandler{Engine: engine, Bus: eventBus, Dirty: dirty, Companion: companion}
 	if os.Getenv("OBS_MANAGED") == "1" {
 		observer.Shutdown = onShutdown
 	}

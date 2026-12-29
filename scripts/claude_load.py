@@ -14,6 +14,8 @@ import time
 import urllib.request
 from uuid import uuid4
 
+from directory_test import BUNDLE, install_for_test
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = shutil.which("claude")
 if not CLI:
@@ -26,7 +28,7 @@ def reports(url):
 
 
 @contextmanager
-def isolated(sessions):
+def isolated(sessions, directory=False):
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock:
         base = Path(tmp)
         sock.bind(("127.0.0.1", 0))
@@ -38,7 +40,8 @@ def isolated(sessions):
         if os.name == "nt":
             env.update({k: os.environ[k] for k in ("SystemRoot", "TEMP", "TMP") if k in os.environ})
             env["CLAUDE_CONFIG_DIR"] = str(base/".claude")
-        collector = subprocess.Popen([ROOT/"bin"/("server.exe" if os.name == "nt" else "observe")], cwd=base, env=env,
+        executable = install_for_test(base, env) if directory else ROOT/"bin"/("server.exe" if os.name == "nt" else "observe")
+        collector = subprocess.Popen([executable], cwd=base, env=env,
                                      stderr=subprocess.DEVNULL)
         try:
             for _ in range(200):
@@ -66,7 +69,7 @@ def resources(pid):
     return round(ticks/os.sysconf("SC_CLK_TCK"), 3), round(int(peak.split()[1])/1024, 2)
 
 
-def measure(sessions, parallel, base, url, env, pid):
+def measure(sessions, parallel, base, url, env, pid, plugin=ROOT):
     project = base / "workspace"
     project.mkdir()
 
@@ -78,7 +81,7 @@ def measure(sessions, parallel, base, url, env, pid):
                        OBS_CONFIGURE="0", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
         start = time.monotonic()
         result = subprocess.run(
-            [CLI, "--plugin-dir", str(ROOT), "--session-id", key, "--model", "haiku",
+            [CLI, "--plugin-dir", str(plugin), "--session-id", key, "--model", "haiku",
              "--no-session-persistence", "--tools", "", "-p", "/cost"],
             cwd=project, env=cli_env, capture_output=True, text=True, timeout=90)
         if result.returncode or "$0.0000" not in result.stdout:
@@ -112,8 +115,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--sessions", type=int, default=64)
     parser.add_argument("--parallel", type=int, default=8)
+    parser.add_argument("--directory", action="store_true")
     args = parser.parse_args()
     if min(args.sessions, args.parallel) < 1:
         parser.error("sessions and parallel must be positive")
-    with isolated(args.sessions) as resources_for_run:
-        measure(args.sessions, args.parallel, *resources_for_run)
+    with isolated(args.sessions, args.directory) as resources_for_run:
+        measure(args.sessions, args.parallel, *resources_for_run, plugin=BUNDLE if args.directory else ROOT)

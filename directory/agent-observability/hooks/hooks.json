@@ -1,0 +1,71 @@
+{
+  "description": "Send Claude Code events to the user-installed claude-observe collector on this machine.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\"",
+            "timeout": 4
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/event.sh\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/event.sh\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "PostCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/event.sh\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/event.sh\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash -p \"${CLAUDE_PLUGIN_ROOT}/hooks/event.sh\"",
+            "timeout": 2
+          }
+        ]
+      }
+    ]
+  }
+}

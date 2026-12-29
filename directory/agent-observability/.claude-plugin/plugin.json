@@ -1,0 +1,26 @@
+{
+  "name": "agent-observability",
+  "description": "Track Claude Code tool failures, tokens, estimated costs and verification in a local dashboard. Requires Bash and the separately installed claude-observe collector.",
+  "version": "1.1.2",
+  "network": {
+    "hosts": [
+      "127.0.0.1",
+      "localhost"
+    ]
+  },
+  "author": {
+    "name": "Sundaram Kumar Jha",
+    "email": "jhasundarm@gmail.com"
+  },
+  "homepage": "https://github.com/sundaram2021/claude-code-observability-system/tree/main/directory/agent-observability",
+  "repository": "https://github.com/sundaram2021/claude-code-observability-system",
+  "license": "MIT",
+  "keywords": [
+    "observability",
+    "claude-code",
+    "tool-calls",
+    "opentelemetry",
+    "prompt-caching",
+    "costs"
+  ]
+}

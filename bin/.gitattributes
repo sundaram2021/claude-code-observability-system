@@ -1,0 +1,2 @@
+observe text eol=lf
+server* binary

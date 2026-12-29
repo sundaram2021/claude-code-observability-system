@@ -13,9 +13,12 @@ import time
 import urllib.request
 from pathlib import Path
 
+from directory_test import dispatchers, install_for_test
+
 ROOT = Path(__file__).resolve().parents[1]
 OBS = ROOT / "bin" / "observe"
 TIMES = []
+HOOKS = dispatchers() if "--directory" in sys.argv else {}
 
 
 def get(path="/api/v1/coach"):
@@ -26,7 +29,8 @@ def get(path="/api/v1/coach"):
 def hook(kind, session, **fields):
     data = dict(session_id=session, cwd=str(project), hook_event_name=kind, **fields)
     start = time.perf_counter()
-    p = subprocess.run([OBS, "hook"], input=json.dumps(data), cwd=project, env=env,
+    command = HOOKS[kind] if HOOKS else [OBS, "hook"]
+    p = subprocess.run(command, input=json.dumps(data), cwd=project, env=env,
                        capture_output=True, check=True, text=True, timeout=4)
     if kind.startswith("PostTool"):
         TIMES.append((time.perf_counter()-start)*1000)
@@ -140,6 +144,10 @@ def browser():
         assert "Active · hook" in change.inner_text()
         assert "0 of 1" in change.inner_text()
         assert "2 of 2" in change.inner_text()
+        cli = "claude-observe" if HOOKS else "observe"
+        budget = page.locator("details[data-id=budget]")
+        budget.locator("summary").click()
+        assert budget.locator(".command code").inner_text() == cli + " learn preview budget rule"
         page.locator("nav a[href='#sessions']").click()
         page.get_by_role("searchbox").fill("session-b")
         page.wait_for_function("document.querySelectorAll('tbody tr').length === 1")
@@ -165,6 +173,10 @@ def browser():
                               ("analytics","table"), ("setup",".guide"), ("learning",".lessons")]:
             page.locator(f"nav a[href='#{tab}']").click()
             page.locator(selector).first.wait_for()
+            if tab == "setup":
+                commands = page.locator(".guide .command code").all_inner_texts()
+                assert cli + " status" in commands and cli + " start" in commands, commands
+                assert ("type -P claude-observe" in commands) == bool(HOOKS)
             assert page.evaluate("document.documentElement.scrollWidth <= 390"), tab
         page.wait_for_timeout(1000)
         idle = len(requests)
@@ -186,6 +198,10 @@ with tempfile.TemporaryDirectory() as temp:
     config = Path(temp)/"data"
     env = dict(PATH=os.environ["PATH"], HOME=temp, PORT=str(port), CLAUDE_CONFIG_DIR=str(config),
                OBS_BUDGET_USD="1", OBS_AGENT_TOKENS="50000")
+    if HOOKS:
+        OBS = install_for_test(temp, env)
+        # The directory hooks always opt out of storing raw content.
+        env["OBS_CAPTURE_CONTENT"] = "1"
     edit = dict(tool_name="Edit", tool_input={"file_path": "cmd/main.go", "new_string": "private content"})
     for session in ["session-a", "session-b"]:
         hook("SessionStart", session)
@@ -217,6 +233,7 @@ with tempfile.TemporaryDirectory() as temp:
     hook("Stop", "session-c")
     state = get()
     assert len(state["Reports"]) == 3
+    assert bool(state.get("companion")) == bool(HOOKS)
     assert sum(r["Tokens"] for r in state["Reports"]) == 468000
     assert sum(r["Tools"] for r in state["Reports"]) == 308
     assert "private content" not in json.dumps(state) + json.dumps(get("/api/v1/traces"))
@@ -235,6 +252,8 @@ with tempfile.TemporaryDirectory() as temp:
     hook("SessionStart", "session-d")
     assert len(get()["Reports"]) == 4 and get("/api/v1/metrics")["data"]["totalTraces"] == 2
     check_precision()
+    hook("PostCompact", "session-d")
+    assert next(r for r in get()["Reports"] if r["Session"] == "session-d")["Context"] == 0
     hook("SessionEnd", "session-d")
     time.sleep(7)
     assert hook("PostToolUse", "offline", **edit) == {}

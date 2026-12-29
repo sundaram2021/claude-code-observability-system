@@ -3,6 +3,7 @@
 Only /cost runs in the CLI. The HTTP records below test the installed collector
 against the published price sheet and never enter the user's configuration.
 """
+import argparse
 import json
 import math
 import os
@@ -15,6 +16,8 @@ import tempfile
 import time
 import urllib.request
 from uuid import uuid4
+
+from directory_test import BUNDLE, INSTALLER, install_for_test
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKET = "agent-observability-marketplace"
@@ -132,7 +135,41 @@ def check_costs(url, session):
           'Per-request prices, totals, sources, cache counts and replay checks passed.')
 
 
-def verify(home):
+def check_installer(home, env):
+    # Stage a broken checkout and a conflicting destination in a disposable HOME.
+    repo = home / "damaged checkout"
+    for folder in ("bin", "docs", "scripts"):
+        (repo / folder).mkdir(parents=True)
+    shutil.copyfile(ROOT / "docs/checksums.sha256", repo / "docs/checksums.sha256")
+    installer = repo / "scripts" / INSTALLER.name
+    shutil.copyfile(INSTALLER, installer)
+    for binary in (ROOT / "bin").glob("server-*"):
+        (repo / "bin" / binary.name).write_bytes(b"incomplete")
+
+    def reject(script, action, message):
+        r = subprocess.run(["bash", script, action], cwd=home, env=env, timeout=10,
+                           capture_output=True, text=True)
+        assert r.returncode != 0 and message in r.stderr, r
+
+    reject(installer, "install", "Checksum mismatch")
+    assert not list((home / ".local/bin").iterdir())
+    collector = install_for_test(home, env)
+    subprocess.run(["bash", INSTALLER], cwd=home, env=env, check=True, stdout=subprocess.PIPE)
+    original = collector.with_name("saved")
+    collector.rename(original)
+    collector.symlink_to(original)
+    reject(INSTALLER, "remove", "link or special file")
+    assert collector.is_symlink() and original.is_file()
+    collector.unlink()
+    collector.write_bytes(b"unrelated")
+    for action in ("install", "remove"):
+        reject(INSTALLER, action, "Different file")
+        assert collector.read_bytes() == b"unrelated"
+    original.replace(collector)
+    print("Checksum rejection, repeat install, symlink and existing-file checks passed.")
+
+
+def verify(home, directory=False):
     project = home / "project with spaces"
     project.mkdir()
     with socket.socket() as sock:
@@ -153,11 +190,24 @@ def verify(home):
             raise RuntimeError(result.stderr + result.stdout)
         return result.stdout
 
-    run("plugin", "marketplace", "add", str(ROOT))
+    market = plugin = ROOT
+    if directory:
+        # A new catalog with ONLY the directory files, outside the source tree.
+        # Neither the root plugin nor the bundled bin/ can satisfy these hooks.
+        check_installer(home, env)
+        market = home / "detached test marketplace"
+        plugin = market / "agent-observability"
+        shutil.copytree(BUNDLE, plugin)
+        manifest = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+        manifest["plugins"][0]["source"] = "./agent-observability"
+        (market / ".claude-plugin").mkdir()
+        (market / ".claude-plugin" / "marketplace.json").write_text(json.dumps(manifest))
+        run("plugin", "validate", str(plugin), "--profile", "directory", "--strict")
+    run("plugin", "marketplace", "add", str(market))
     run("plugin", "install", PLUGIN)
     installed, = [p for p in json.loads(run("plugin", "list", "--json")) if p["id"] == PLUGIN]
     assert installed["enabled"] and installed["version"] == json.loads(
-        (ROOT / ".claude-plugin" / "plugin.json").read_text())["version"]
+        (plugin / ".claude-plugin" / "plugin.json").read_text())["version"]
     for _ in range(2):
         session = str(uuid4())
         result = run("--session-id", session, "--model", "haiku", "--no-session-persistence",
@@ -166,7 +216,9 @@ def verify(home):
         settings = json.loads((config / "settings.json").read_text())
         assert settings["env"]["OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"] == url + "/v1/logs"
         with urllib.request.urlopen(url + "/api/v1/coach", timeout=5) as r:
-            row, = [v for v in json.load(r)["Reports"] if v["Session"] == session]
+            state = json.load(r)
+            assert bool(state.get("companion")) == directory
+            row, = [v for v in state["Reports"] if v["Session"] == session]
         assert row["Finished"] and 0 < row["Started"] <= row["Ended"]
         assert row["Tools"] == row["Tokens"] == row["Cost"] == 0
     print("Marketplace install, two Claude Code launches, telemetry setup and session hooks passed.")
@@ -182,9 +234,14 @@ def verify(home):
             break
     else:
         raise AssertionError("collector failed to stop")
+    if directory:
+        subprocess.run(["bash", INSTALLER, "remove"], cwd=home, env=env, check=True, stdout=subprocess.PIPE)
+        assert not list((home / ".local/bin").glob("claude-observe*"))
     print("Plugin removal and automatic shutdown passed.")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", action="store_true", help="Test the submission bundle in isolation")
     with tempfile.TemporaryDirectory() as tmp:
-        verify(Path(tmp))
+        verify(Path(tmp), parser.parse_args().directory)

@@ -139,6 +139,7 @@ export function report(view, key) {
 
 const rate = (hits, n) => (n ? `${hits} of ${n} · ${Math.round((hits * 100) / n)}%` : 'No sessions yet')
 export function learning(view, project, formats) {
+  const cli = view.companion ? 'claude-observe' : 'observe'
   const projects = new Map()
   for (const r of view.Reports || []) projects.set(r.Project, (projects.get(r.Project) || 0) + 1)
   if (!projects.size)
@@ -166,7 +167,7 @@ export function learning(view, project, formats) {
           ${
             !t.Mode && t.BeforeHits >= 2
               ? `<label>Preview format <select data-format="${esc(t.ID)}">${options(formatsForIssue, mode)}</select></label>
-            ${command('observe learn preview ' + t.ID + ' ' + mode)}
+            ${command(cli + ' learn preview ' + t.ID + ' ' + mode)}
             <p>From this project’s directory, run the preview. To install it, replace <code>preview</code> with <code>apply</code> and approve in your terminal.</p>`
               : ''
           }</div>

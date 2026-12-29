@@ -12,6 +12,7 @@ import (
 // A manually started collector outlives every session. A managed collector
 // gives the last exporter time to flush before terminating.
 type CoachHandler struct {
+	Companion  bool
 	Engine     *coach.Engine
 	Bus        *service.EventBus
 	Dirty      func()
@@ -51,7 +52,10 @@ func (h *CoachHandler) lease(ev coach.Event) {
 }
 func (h *CoachHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" {
-		WriteJSON(w, 200, h.Engine.View())
+		WriteJSON(w, 200, struct {
+			coach.View
+			Companion bool `json:"companion,omitempty"`
+		}{h.Engine.View(), h.Companion})
 		return
 	}
 	if r.Header.Get("X-Claude-Observer") != "1" || r.Header.Get("Origin") != "" {
