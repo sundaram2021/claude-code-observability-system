@@ -1,102 +1,116 @@
 # Claude Code Observability
 
-Catch repeated failures while Claude Code is working. Review missing test evidence, token usage and subagent costs in a local dashboard. Turn recurring problems into project rules you approve.
+See which tools failed, what a session cost, and whether Claude ran tests after its last edit. When the same problem keeps happening, review a project rule and track what happens in later sessions.
 
-**Claude Code only** · Go collector · Local files · No database, Node.js runtime or extra model calls required
+**Claude Code only** · **Local Go collector** · **No database** · **No extra model requests for monitoring**
 
-![Learning dashboard with synthetic session data, a verification hook and before and after counts](docs/learning.png)
+[Get started](#get-started) · [Learning](#learning) · [Benchmarks](#benchmarks) · [Data and privacy](#data-and-privacy)
 
-## Try it
+![Live Claude Code session starts, measured durations and a session report in the local dashboard](docs/claude-code.gif)
 
-From a checkout, run these commands in Bash. On Windows use Git Bash and the Windows x64 bundle.
+*Recorded in Chromium during an actual Claude Code CLI load test. The built-in `/cost` command exercises session hooks locally and uses zero model tokens. The recording shows those hooks as they arrive.*
+
+## Get started
+
+Use Bash or Git Bash on Windows. The repository includes native binaries for Linux and macOS on x64 and ARM64, plus Windows x64. [Check the binaries](docs/checksums.sha256) or [build from source](docs/verification.md#reproduce).
 
 ```bash
-export PATH="$PWD/bin:$PATH"
-export OBS_BUDGET_USD=5
-export OBS_BUDGET_TOKENS=250000
-claude --plugin-dir "$PWD"
+git clone https://github.com/sundaram2021/claude-code-observability-system.git
+cd claude-code-observability-system
+export OBSERVER="$PWD" PATH="$PWD/bin:$PATH"
 ```
 
-To use another project, pass the absolute path to this checkout with `--plugin-dir` from the target directory. After the first launch, restart Claude Code once to load the new telemetry settings. Open [the dashboard](http://127.0.0.1:3456) or use `/agent-observability:observe report`. The Learning tab uses session hooks. The trace and cost views also need Claude Code’s OTLP logs.
+While [PR #2](https://github.com/sundaram2021/claude-code-observability-system/pull/2) is open, run `git switch feature/claude-learning-loop` in the checkout. Then switch to the project you want to observe in the same shell.
 
-Once this version is on the marketplace branch, you can use these installation commands.
+```bash
+claude --plugin-dir "$OBSERVER"
+```
+
+Open [127.0.0.1:3456](http://127.0.0.1:3456). Hooks start immediately. On first launch the plugin configures the local log exporter in `~/.claude/settings.json`. **Restart Claude Code once with the same command** for usage and traces. Set `OBS_CONFIGURE=0` before launch to leave settings untouched.
+
+<details>
+<summary>Install through the Claude Code marketplace</summary>
+
+The marketplace follows the default branch. For the changes in PR #2, use the checkout above until merge.
 
 ```bash
 claude plugin marketplace add sundaram2021/claude-code-observability-system
 claude plugin install agent-observability@agent-observability-marketplace
 ```
 
-Claude Code loads the packaged commands from the plugin. To run `observe` in your own terminal, put the checkout’s `bin` directory on PATH, or call `/absolute/path/to/bin/observe` directly. The native executable also accepts the same commands.
+Use `/agent-observability:observe report` inside Claude Code. For terminal commands, add the checkout’s `bin` directory to your PATH.
 
-## What you’ll see
+</details>
 
-| Signal | Response |
+## What to look for
+
+| Question | Where to look |
 |---|---|
-| Same action and error twice in succession | A local hook gives Claude a corrective hint. A different input, a different error or a success breaks the streak. Separate subagents have separate streaks. |
-| Three consecutive identical reads or successful non-test shell commands | Check whether the last result can be reused. These are possible savings, not a measured number of wasted tokens. |
-| A code edit without a later successful test command | The stop report flags missing evidence. Approve the verification hook to request one extra check before Claude finishes. |
-| An English claim such as “all tests passed” without a recorded pass | A report flags the unsupported claim. The observer discards the assistant text. |
-| Session reaches 80% or 100% of a configured limit | A warning appears in Claude Code at the next eligible hook, even when the browser is closed. Budgets are advisory. |
-| Main request reaches 80% or 95% context | The observer suggests `/compact` or a fresh session with a handoff. Compaction resets the warning. |
-| A tagged subagent reaches 50,000 tokens | Review its token total and estimated cost. A warning suggests reducing its scope. |
+| Did Claude get stuck? | **Sessions** shows failures and repeated reads or commands. After two identical failures, a hook gives Claude a corrective hint. |
+| What took so long? | **Traces** lets you filter turns, inspect the timing of individual model and tool calls, score results and export matching traces. |
+| Where did the tokens go? | **Analytics** breaks down usage by model, prompt caching and tool. Open a session to check the largest tagged subagent. |
+| Did the fix help? | **Learning** compares eligible sessions with and without a project change. |
 
-## Approve an improvement
+## Learning
 
-1. Work in the same project directory for at least two sessions. The plugin groups issues by category and a local fingerprint of the starting directory.
-2. Open **Learning** and expand a proposed change. Check the number of affected sessions and the suggested action.
-3. Preview a change from that project directory. Here is an example for missing test evidence.
+1. Run Claude Code in the same project directory across sessions. Two sessions with the same issue make it eligible for a suggestion.
+2. Open **Learning** and review the affected sessions. For missing test evidence, preview the proposed verification hook from the project directory.
 
-```bash
-observe learn list
-observe learn preview verify hook
-observe learn apply verify hook
-```
+   ```bash
+   observe learn list
+   observe learn preview verify hook
+   ```
 
-4. Read the proposed file and type `approve verify` in your terminal to accept. Cancel with any other response. The dashboard and Claude command have no project write action.
-5. Start a new session. Compare the **Without** and **With** counts for the same issue. Each eligible session contributes once. A successful test after the last edit clears missing evidence. Counts show observed outcomes and do not establish causation.
+3. To accept it, run `observe learn apply verify hook` and type `approve verify` in the terminal. The dashboard cannot write project files.
+4. In later sessions the hook requests one follow-up if Claude tries to finish after a code edit without a recorded test pass. Compare the counts in **Learning**. Each session counts once.
 
-| Format | Project change | Undo |
+Rules append a marked instruction to `CLAUDE.md`. Skills live in `.claude/skills/observe-ID/`. Verification also supports a `.claude/observe-verify` marker or a reviewable `.claude/observe-test.sh` script. Remove the generated section or file to undo a change. The plugin never runs the generated script on its own.
+
+## Benchmarks
+
+Measured on Linux x64 with Claude Code 2.1.358 and Go 1.24.6. The first row runs installed Claude Code processes. The second launches the packaged hook directly with isolated test inputs.
+
+| Workload | Result | Median | p95 |
+|---|---|---:|---:|
+| 1,024 Claude Code `/cost` sessions, 16 parallel | 1,024 starts and 1,024 ends | 708 ms | 1.136 s |
+| 2,048 tool hooks, 32 parallel sessions | 2,048 recorded | 45.94 ms | 91.74 ms |
+
+During the CLI run the collector used **13.79 MiB peak RSS** and **2.25 CPU seconds** over 47.45 seconds. These figures exclude Claude Code, shell processes and the browser. No live model inference was involved.
+
+### Collector throughput
+
+The HTTP driver sends generated OTLP and hook requests to an isolated collector. It checks response codes and reconciles final counts. These rates measure ingestion only.
+
+| Clients | Requests | Failures | Requests/s | p95 | Peak RSS¹ |
+|---:|---:|---:|---:|---:|---:|
+| 64 | 3,000,000 | 0 | 41,200 | 4.62 ms | 21.82 MiB |
+| 128 | 1,000,000 | 0 | 47,598 | 7.65 ms | 28.54 MiB |
+| 512 | 200,000 | 0 | 15,383 | 96.51 ms | 42.60 MiB |
+
+¹ Collector memory sampled every 10 ms. At 512 clients, throughput dropped and tail latency rose. Session retention was raised to 600 for that run.
+
+[Full report, raw results and reproduction commands](docs/verification.md)
+
+## Data and privacy
+
+The collector listens on loopback. Raw prompts, assistant text and tool inputs and outputs are removed by default. Technical IDs, model and tool names, and any evaluation notes you enter can remain. Review exports before sharing.
+
+| Setting | Default | Purpose |
 |---|---|---|
-| `rule` | Append a marked instruction to `CLAUDE.md` | Remove the marker and its instruction |
-| `skill` | Create `.claude/skills/observe-ID/SKILL.md` | Remove the generated skill |
-| `hook` for `verify` | Create `.claude/observe-verify` to enable the bundled Stop hook’s single follow-up | Remove the marker file |
-| `script` for `verify` | Create `.claude/observe-test.sh` for a detected Go, Rust, npm or Python project | Remove the generated script |
+| `OBS_BUDGET_USD` / `OBS_BUDGET_TOKENS` | Off | Advisory warnings at 80% and 100% |
+| `OBS_AGENT_TOKENS` | 50,000 | Warn on a large subagent request total |
+| `OBS_CONTEXT_TOKENS` | 200,000 | Fallback when logs omit the context limit |
+| `MAX_TRACES` / `MAX_SESSIONS` | 1,000 / 200 | Limit retained turns and session reports |
+| `OBS_CAPTURE_CONTENT` | 0 | Set to 1 to retain content supplied by the exporter |
+| `PORT` | 3456 | Local dashboard and collector port |
 
-The plugin suggests one format per issue at a time. It uses fixed templates. It never executes recorded commands or runs the generated script itself. Review the script before running `sh .claude/observe-test.sh`. Normal Claude Code tool permissions still apply. Only commit project changes you want to share.
+The plugin preserves a different exporter destination. To supply usage manually, forward Claude Code OTLP HTTP/JSON logs to `http://127.0.0.1:3456/v1/logs`. Cost uses the reported estimate first, then known rates. Unknown prices are excluded. Billing may differ. Verification can miss external tests and custom commands.
 
-## Configuration and privacy
+<details>
+<summary>Lifecycle, storage and cleanup</summary>
 
-The first session starts a loopback collector and configures the local OTLP JSON log exporter in `~/.claude/settings.json`. It preserves a different existing exporter destination. Set `OBS_CONFIGURE=0` to leave settings untouched and forward Claude logs to `http://127.0.0.1:3456/v1/logs` yourself. The default uses the logs stream for usage. Avoid sending a second representation of the same requests through traces.
+Overlapping sessions share a collector. It waits six seconds after the last session exits. Run `observe start` before opening Claude Code to keep the dashboard available, `observe status` to inspect it, and `observe stop` to exit.
 
-Hook input is reduced locally to technical IDs, fingerprints, categories and flags. Raw prompts, assistant messages and tool input/output are removed from stored traces by default. User-entered scores, model names, tool names and IDs remain. Keep the collector on a trusted local machine.
+History lives in `CLAUDE_CONFIG_DIR` (normally `~/.claude`). Changes are saved every two seconds and flushed on graceful shutdown. A crash can lose recent events. **Clear stored traces** clears the trace history in `observability_traces_v2.json`. To remove learning history, stop the collector and remove `observability_reports.json`. Older `observability_traces.json` files are left untouched.
 
-| Environment variable | Default | Purpose |
-|---|---|---|
-| `OBS_BUDGET_USD`, `OBS_BUDGET_TOKENS` | Off | Set either or both session limits before starting the collector |
-| `OBS_AGENT_TOKENS` | 50000 | Per-subagent warning threshold, zero disables it |
-| `OBS_CONTEXT_TOKENS` | 200000 | Fallback when a log lacks a context limit. Set this to match your model and plan. |
-| `OBS_CAPTURE_CONTENT` | 0 | Set to 1 to retain supplied trace content. Claude’s exporter controls which fields are sent. |
-| `MAX_TRACES`, `MAX_SESSIONS` | 1000, 200 | Retained turns and session reports |
-| `PORT` | 3456 | Collector port |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Settings and local history directory |
-
-The collector shares one process across overlapping Claude Code sessions and waits six seconds after the last session exits. Use `observe start` for a persistent dashboard, `observe status` to inspect it and `observe stop` to exit.
-
-The collector batches atomic snapshots every two seconds while data changes and flushes on graceful shutdown. A crash can lose recent events. The previous `observability_traces.json` remains untouched. New data goes to `observability_traces_v2.json` and `observability_reports.json`. The dashboard’s Clear action clears traces. To remove learning history, stop the collector and remove the reports file. Generated project files remain under your control.
-
-## Limits and verification
-
-- Test checks use successful foreground commands and observed Edit, Write, MultiEdit and NotebookEdit events. Custom runners, shell edits and tests outside Claude may be missed. A recognized pass cannot prove that the right tests ran.
-- Usage can arrive after a hook. The report uses Claude’s request estimate first, then [published model rates](https://platform.claude.com/docs/en/about-claude/pricing). Unknown prices are excluded and counted. The estimates are independent of subscription billing.
-- Session totals are bounded by retention. The collector deduplicates retained request IDs and keeps a short window of recent hook fingerprints. It tracks up to 64 subagents per session.
-- See [benchmarks and reproducible checks](docs/verification.md) for the CLI fixture, browser test, race checks and stress results. The [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) describes the events used.
-
-## Build
-
-Use Go 1.24.3 or newer and Bash. The repository includes Linux x64 and ARM64, macOS Intel and Apple Silicon, and Windows x64 builds.
-
-```bash
-go test -race ./...
-go vet ./...
-bash scripts/build.sh
-```
+</details>

@@ -1,68 +1,99 @@
 # Verification and load tests
 
-All measurements used a local Linux x64 machine, Go 1.24.6 and `GOMAXPROCS=6`. Results depend on the machine, filesystem, concurrency and payloads. The workload uses synthetic requests. It does not measure inference speed.
+Linux x64 · Go 1.24.6 · `GOMAXPROCS=6` · Claude Code 2.1.358
+
+The runs below measure different parts of the plugin. All use temporary configuration directories. [Raw test output](benchmarks.txt) and [binary checksums](checksums.sha256) are included. Results depend on hardware, system load and storage.
+
+## Installed Claude Code
+
+[The CLI driver](../scripts/claude_load.py) started **1,024 Claude Code processes** with up to 16 running concurrently. Each used a unique session ID, a clean home directory, `--plugin-dir` and the built-in `/cost` command. The test checks every ID for a start and end timestamp, checks CLI output and rejects any token, cost or tool activity. The dashboard was closed for this measurement.
+
+| Result | Measured |
+|---|---:|
+| Session starts / ends | 1,024 / 1,024 |
+| Unmatched sessions | 0 |
+| Total wall time | 47.452 s |
+| Median / p95 process wall time | 708 / 1,136 ms |
+| Collector CPU time | 2.25 s |
+| Collector peak RSS | 13.79 MiB |
+
+This covers CLI startup, plugin loading and native lifecycle hooks. `/cost` runs locally. The CLI selected Haiku and made **zero model requests**. No live Haiku inference, provider billing or model quality result is claimed. The README recording uses a separate run with Chromium open. Its durations are measured between the hook arrivals inside the collector. Process wall time in this table additionally includes CLI startup and exit.
+
+## Hook throughput and workflow
+
+- [The concurrent hook driver](../scripts/hook_load.py) started 32 sessions and launched 2,048 packaged tool hooks. It counted every invocation in the corresponding report. Total elapsed time including session hooks was 3.39 s. Median tool hook latency was 45.94 ms and p95 was 91.74 ms.
+- [The workflow test](../scripts/e2e.py) sent 308 tool events sequentially through the packaged launcher with a median of 6.93 ms and p95 of 13.62 ms. Most included 4 KiB of tool output. Hook measurements include client process startup, input parsing and the local HTTP round trip. Test inputs are generated in a disposable project. No model is involved.
+- It checked retry hints, duplicate log delivery, redaction, budget and context alerts, overlapping sessions, restart recovery, and operation with the collector offline. Approval tests used a pseudo-terminal and checked that a piped approval failed, existing instructions survived and a Stop hook asked for verification only once.
+- Chromium exercised the overview, chart controls, search, trace filters, export, scoring, comparisons in Learning, and all six navigation destinations at a 390 px viewport. A three-second idle check recorded zero additional HTTP requests with the event stream open.
 
 ## Collector comparison
 
-Each run started a fresh server and sent 500 sequential HTTP POSTs to `/v1/logs`. Each request contained one Claude API generation, 1,000 input tokens and 200 output tokens. The dashboard was closed. The table uses the median of three alternating runs per build.
+Each run started a fresh server and sent 500 sequential OTLP JSON requests to `/v1/logs`. Each record had 1,000 input and 200 output tokens. Values are medians of three alternating runs per build on the same machine.
 
-| Measure | Main at `fe90486` | This branch |
+| Measurement | Main at `fe90486` | PR #2 |
 |---|---:|---:|
-| Time to acknowledge 500 requests | 2.348 s | 0.165 s |
-| Requests per second | 213 | 3,032 |
-| p95 request latency | 10.052 ms | 0.630 ms |
-| Collector CPU time | 3.47 s | 0.13 s |
-| Sampled peak RSS | 13.36 MiB | 11.20 MiB |
+| Acknowledge 500 requests | 2.619 s | 0.176 s |
+| Requests per second | 191 | 2,838 |
+| p95 request latency | 9.900 ms | 0.777 ms |
+| Collector CPU time | 3.78 s | 0.12 s |
+| Sampled peak RSS | 13.45 MiB | 10.85 MiB |
 | Failed requests | 0 | 0 |
 
-This workload had **14.2× higher throughput**. Main rewrites the trace history on each ingest. This branch acknowledges in memory, coalesces writes and flushes on graceful shutdown. The timing window excludes startup and shutdown, including the final flush. The short run finishes before the first scheduled snapshot on this branch. Longer runs below include repeated snapshots.
+The median acknowledgement rate increased **14.9× on this short workload**. Main rewrites history on each ingest. PR #2 acknowledges in memory and batches snapshots every two seconds. This measurement excludes startup and shutdown, including the final flush. The short runs on PR #2 finish before the first scheduled snapshot. A crash can lose recent updates.
 
 ## Mixed collector traffic
 
-Each client alternated between OTLP JSON generation records and the reduced hook endpoint. Each pair has one tool call and 1,200 synthetic tokens. The driver checks response codes and the final totals across all sessions. Each row is one run with a fresh collector.
+[The HTTP driver](../scripts/load.go) generates an equal mix of OTLP JSON usage records and reduced tool hooks on loopback. Each pair accounts for one tool event and 1,200 test tokens. Each row is one independent run. All three workloads ran long enough for multiple scheduled snapshots.
 
-| Clients | Requests | Failed | Requests/s | p50 | p95 | p99 | Sampled peak RSS |
+| Clients | Requests | Failures | Requests/s | p50 | p95 | p99 | Peak RSS |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 64 | 3,000,000 | 0 | 44,542 | 0.720 ms | 4.211 ms | 7.325 ms | 22.41 MiB |
-| 128 | 1,000,000 | 0 | 43,770 | 1.329 ms | 8.383 ms | 14.349 ms | 25.01 MiB |
-| 512 | 200,000 | 0 | 14,575 | 17.637 ms | 86.530 ms | 197.653 ms | 36.61 MiB |
+| 64 | 3,000,000 | 0 | 41,200 | 0.777 ms | 4.620 ms | 8.423 ms | 21.82 MiB |
+| 128 | 1,000,000 | 0 | 47,598 | 1.271 ms | 7.645 ms | 12.211 ms | 28.54 MiB |
+| 512 | 200,000 | 0 | 15,383 | 14.610 ms | 96.505 ms | 204.695 ms | 42.60 MiB |
 
-The 64-client run took 67.352 seconds and used 240.78 CPU seconds. It recorded 1.5 million tool calls and 1.8 billion synthetic tokens. The 128-client run took 22.847 seconds and used 77.50 CPU seconds. It accounted for 500,000 tool calls and 600 million synthetic tokens. The 512-client run took 13.722 seconds and used 54.88 CPU seconds. It accounted for 100,000 tool calls and 120 million synthetic tokens. The 512-client run raised session retention to 600. Server CPU and RSS come from Linux `/proc`, sampled every 10 ms. They exclude the load driver, Claude, the dashboard and hook processes. The 32 MiB Go memory target is soft. High concurrency increases memory and tail latency.
+| Clients | Wall time | Collector CPU | Tool events | Test tokens |
+|---:|---:|---:|---:|---:|
+| 64 | 72.816 s | 256.94 s | 1,500,000 | 1,800,000,000 |
+| 128 | 21.009 s | 75.00 s | 500,000 | 600,000,000 |
+| 512 | 13.001 s | 51.86 s | 100,000 | 120,000,000 |
 
-## Hook and product checks
+The driver checked **2,100,000 tool events and 2,520,000,000 test tokens** in total. The 512-client run used `MAX_SESSIONS=600` to retain every client. The 32 MiB Go memory target is soft. Higher concurrency increased tail latency and memory use.
 
-- The packaged Bash launcher and native Go binary handled 308 tool invocations in the workflow test. Median wall time was 6.51 ms and p95 was 16.39 ms, including process startup and local HTTP. Most inputs included 4 KiB of synthetic tool output.
-- A separate 32-session test launched 2,048 tool processes plus lifecycle hooks. It recorded all 2,048 calls. Median wall time was 43.41 ms and p95 was 87.95 ms under parallel process creation.
-- Claude Code 2.1.358 loaded the plugin and ran two failing Bash tools through a local Messages API fixture. The next model request contained the corrective hint. Three synthetic model responses produced 330 tokens. No live Anthropic account or paid inference was used.
-- The approval check used an interactive pseudo-terminal. It verified preview, refusal of piped approval, marked rule installation, preservation of existing instructions, the one-shot Stop check, a passing follow-up, duplicate log delivery, overlapping sessions, restart recovery, redaction and an unavailable collector.
-- Chromium loaded the report, compared outcomes, filtered traces by session and fit a 390 px viewport. A three-second idle observation recorded zero new HTTP requests.
-- Go unit, integration, concurrent ingestion and race tests, `go vet` and Claude Code plugin validation passed. Runtime checks used Linux x64. The other platform bundles were cross-compiled.
+CPU measurements use Linux process ticks. One second of work on each of four cores counts as four CPU seconds. CLI-test RSS uses the kernel’s high-water mark. HTTP tests sample the collector’s RSS at 10 ms intervals and can miss peaks. Resource totals exclude the browser, load driver, Claude Code and short-lived hook clients.
 
 ## Reproduce
 
-Use Bash from the checkout root on Linux. Run the collector benchmarks only against a disposable instance. `bench.sh` sets up an isolated home and expects port 38640 to be free.
+Use Bash on Linux with Go 1.24.3 or newer, Python 3 and Claude Code. The HTTP benchmark expects loopback port 38640 to be free.
 
 ```bash
 export GOMAXPROCS=6
+go mod verify
 go test -count=1 ./...
 go test -race -count=1 ./...
 go vet ./...
 bash scripts/build.sh
+claude plugin validate .
+python3 -B scripts/claude_load.py --sessions 1024 --parallel 16
+python3 -B scripts/hook_load.py
+python3 -B scripts/e2e.py
+
 go build -o /tmp/observer-load ./scripts
-scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -n 500 -c 1
-scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 3000000 -c 64
-scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 1000000 -c 128
-MAX_SESSIONS=600 scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 200000 -c 512
-python3 scripts/hook_load.py
-python3 scripts/e2e.py
+bash scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -n 500 -c 1
+bash scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 3000000 -c 64
+bash scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 1000000 -c 128
+MAX_SESSIONS=600 bash scripts/bench.sh bin/server-linux-amd64 /tmp/observer-load -mixed -n 200000 -c 512
 ```
 
-For the baseline, build `./cmd/server` at `fe90486` using `go build -trimpath -ldflags="-s -w" -o /tmp/observer-main ./cmd/server`. Use that binary in the 500-request command. The mixed workload requires this branch’s new hook endpoint.
+To compare with main, build `./cmd/server` at `fe90486` with `go build -trimpath -ldflags="-s -w" -o /tmp/observer-main ./cmd/server`. Substitute that binary in the 500-request command and alternate builds three times. The mixed workload requires the new hook endpoint.
 
-For the optional integration checks, install the Claude Code CLI and Python Playwright with Chromium. Set `CHROMIUM` to an existing browser executable if required.
+For browser checks, install Python Playwright with Chromium and run `python3 -B scripts/e2e.py --browser`. Set `CHROMIUM` to an existing browser executable if needed. Runtime testing was on Linux x64. The other bundles were cross-compiled.
+
+## Optional live Haiku check
+
+This separate check **can consume credits**. It requires a signed-in Claude Code CLI, Python 3 and the plugin checkout. It asks Haiku to read one temporary file, allows only the Read tool, uses `--max-budget-usd 0.05`, and checks the model name, real tool activity, reported token usage and session end. It starts its own local collector and sets the exporter for that child process. The CLI budget is a stopping condition. The provider determines actual charges.
 
 ```bash
-claude plugin validate .
-python3 scripts/claude_smoke.py
-python3 scripts/e2e.py --browser
+python3 -B scripts/claude_smoke.py --live
 ```
+
+On Windows with the Python launcher, run `py -3 -B scripts/claude_smoke.py --live` from the checkout. A signed-out CLI stops the test before inference. This optional check was blocked by the test workspace’s sign-in state and is excluded from the benchmarks.

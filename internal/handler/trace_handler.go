@@ -31,6 +31,23 @@ func (h *TraceHandler) ListTraces(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Omit large span arrays and raw text on the dashboard list. The
+	// selected trace is fetched separately when the user opens its timeline.
+	if r.URL.Query().Get("compact") == "1" {
+		rows := make([]traceSummary, 0, len(traces))
+		for _, t := range traces {
+			model := ""
+			for _, s := range t.Spans {
+				if s.Model != "" {
+					model = s.Model
+					break
+				}
+			}
+			rows = append(rows, traceSummary{ID: t.ID, Session: t.SessionID, Name: t.Name, Model: model, Status: t.Status, At: t.StartTime.UnixMilli(), Duration: t.DurationMs, Cost: t.TotalCost, Tokens: t.TotalTokens.TotalTokens, Count: len(t.Spans), Tools: t.ToolCount})
+		}
+		WriteSuccess(w, 200, rows, total)
+		return
+	}
 	WriteSuccess(w, http.StatusOK, traces, total)
 }
 
@@ -80,3 +97,10 @@ func (h *TraceHandler) CreateTrace(w http.ResponseWriter, r *http.Request) {
 	WriteSuccess(w, http.StatusCreated, trace, 1)
 }
 
+type traceSummary struct {
+	ID, Session, Name, Model string
+	Status                   domain.SpanStatus
+	At                       int64
+	Duration, Cost           float64
+	Tokens, Count, Tools     int
+}

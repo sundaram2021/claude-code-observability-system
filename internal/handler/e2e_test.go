@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
@@ -21,14 +20,12 @@ func TestFullE2EWorkflow(t *testing.T) {
 	traceSvc := service.NewTraceService(store, bus)
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
-	runner := agent.NewRunner(traceSvc, "", "claude-3-7-sonnet")
 
 	router := handler.NewRouter(handler.RouterConfig{
 		TraceHandler:   handler.NewTraceHandler(traceSvc, store),
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(runner),
 		SSEHandler:     handler.NewSSEHandler(bus),
 		StaticFS:       web.GetFileSystem(),
 	})
@@ -42,12 +39,21 @@ func TestFullE2EWorkflow(t *testing.T) {
 		t.Fatalf("failed to serve static UI: %v", err)
 	}
 
-	// 2. Test Agent Task Simulation
-	simPayload := `{"prompt": "Run tests and refactor trace service", "model": "claude-3-7-sonnet", "simulate": true}`
-	res, err = http.Post(server.URL+"/api/v1/agent/run", "application/json", bytes.NewBufferString(simPayload))
+	res.Body.Close()
+	// 2. Send Claude Code API usage through the same OTLP path as the CLI.
+	payload := `{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"timeUnixNano":"1712301000000000000","attributes":[
+		{"key":"event.name","value":{"stringValue":"api_request"}},
+		{"key":"session.id","value":{"stringValue":"sess_e2e_cli"}},
+		{"key":"prompt.id","value":{"stringValue":"turn-1"}},
+		{"key":"model","value":{"stringValue":"claude-sonnet-4-6"}},
+		{"key":"input_tokens","value":{"intValue":"1200"}},
+		{"key":"cache_read_tokens","value":{"intValue":"3000"}}
+	]}]}]}]}`
+	res, err = http.Post(server.URL+"/v1/logs", "application/json", bytes.NewBufferString(payload))
 	if err != nil || res.StatusCode != http.StatusOK {
-		t.Fatalf("agent run simulation failed: %v", err)
+		t.Fatalf("OTLP ingestion failed: %v", err)
 	}
+	res.Body.Close()
 
 	// 3. Test Claude Code Hook Ingestion
 	hookPayload := `{
@@ -108,4 +114,3 @@ func TestFullE2EWorkflow(t *testing.T) {
 		t.Fatalf("get sessions failed: %v", err)
 	}
 }
-

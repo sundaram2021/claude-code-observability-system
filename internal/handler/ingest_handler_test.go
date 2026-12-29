@@ -23,7 +23,6 @@ func setupTestRouter() http.Handler {
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(nil),
 		SSEHandler:     handler.NewSSEHandler(bus),
 	})
 }
@@ -141,5 +140,3 @@ func TestIngestHandler_OTLPLogsAndMetrics(t *testing.T) {
 		t.Fatalf("expected 200 OK for /v1/metrics, got %d", wMetrics.Code)
 	}
 }
-
-

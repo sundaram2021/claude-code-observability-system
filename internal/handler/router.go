@@ -15,7 +15,6 @@ type RouterConfig struct {
 	ScoreHandler   *ScoreHandler
 	ExportHandler  *ExportHandler
 	IngestHandler  *IngestHandler
-	AgentHandler   *AgentHandler
 	SSEHandler     *SSEHandler
 	StaticFS       http.FileSystem
 	OnShutdown     func()
@@ -68,12 +67,6 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		mux.HandleFunc("POST /api/v1/events", cfg.IngestHandler.IngestClaudeEvent)
 		mux.HandleFunc("POST /api/public/ingestion", cfg.IngestHandler.IngestLangfuse)
 		mux.HandleFunc("GET /api/telemetry", cfg.IngestHandler.GetTelemetryLegacy)
-	}
-
-	// Agent & Chat Endpoints
-	if cfg.AgentHandler != nil {
-		mux.HandleFunc("POST /api/v1/agent/run", cfg.AgentHandler.RunAgent)
-		mux.HandleFunc("POST /api/chat", cfg.AgentHandler.LegacyChat)
 	}
 
 	// Realtime SSE

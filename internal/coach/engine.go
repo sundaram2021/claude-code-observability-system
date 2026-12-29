@@ -72,6 +72,7 @@ func (e *Engine) Reports() []Report {
 		}
 		r := s.Report
 		r.Issues = maps.Clone(r.Issues)
+		r.ToolCounts = maps.Clone(r.ToolCounts)
 		rows = append(rows, r)
 	}
 	return rows
@@ -89,6 +90,10 @@ func (e *Engine) Handle(ev Event) map[string]any {
 	advice := ""
 	switch ev.Kind {
 	case "SessionStart":
+		if s.Started == 0 {
+			s.Started = s.Updated
+		}
+		s.Ended = 0
 		if s.Tools == 0 {
 			s.Active = ev.Active
 		}
@@ -128,6 +133,7 @@ func (e *Engine) Handle(ev Event) map[string]any {
 		}
 		s.Finished = out["decision"] == nil
 		if ev.Kind == "SessionEnd" {
+			s.Ended = s.Updated
 			s.seen = nil
 			s.prior = nil
 			s.branches = nil

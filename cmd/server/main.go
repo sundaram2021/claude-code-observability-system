@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/cli"
 	"github.com/claude-code/observability/internal/config"
 	"github.com/claude-code/observability/internal/domain"
@@ -48,8 +47,6 @@ func build(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventB
 	metricSvc := service.NewMetricsService(store, store)
 	scoreSvc := service.NewScoreService(scoreStore, store)
 
-	runner := agent.NewRunner(traceSvc, cfg.AnthropicAPIKey, cfg.DefaultModel)
-
 	observer := &handler.CoachHandler{Engine: engine, Bus: eventBus, Dirty: dirty}
 	if os.Getenv("OBS_MANAGED") == "1" {
 		observer.Shutdown = onShutdown
@@ -63,10 +60,9 @@ func build(cfg *config.Config, onShutdown func()) (*http.Server, *service.EventB
 		ScoreHandler:   handler.NewScoreHandler(scoreSvc),
 		ExportHandler:  handler.NewExportHandler(traceSvc),
 		IngestHandler:  ingest, Coach: observer,
-		AgentHandler: handler.NewAgentHandler(runner),
-		SSEHandler:   handler.NewSSEHandler(eventBus),
-		StaticFS:     web.GetFileSystem(),
-		OnShutdown:   onShutdown,
+		SSEHandler: handler.NewSSEHandler(eventBus),
+		StaticFS:   web.GetFileSystem(),
+		OnShutdown: onShutdown,
 	})
 
 	srv := &http.Server{
@@ -121,7 +117,7 @@ func main() {
 
 	go func() {
 		log.Printf("==========================================================")
-		log.Printf(" Claude Code Observability (Langfuse for Claude Code)")
+		log.Printf(" Claude Code Observability")
 		log.Printf(" Dashboard UI: http://localhost:%d", cfg.Port)
 		log.Printf("==========================================================")
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {

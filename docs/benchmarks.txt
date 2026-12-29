@@ -1,0 +1,49 @@
+Claude Code 2.1.358, native /cost, no inference
+{
+  "clients": 1024,
+  "parallel": 16,
+  "elapsed_s": 47.452,
+  "median_s": 0.708,
+  "p95_s": 1.136,
+  "starts": 1024,
+  "ends": 1024,
+  "collector_cpu_s": 2.25,
+  "collector_peak_mib": 13.79
+}
+
+Packaged hook processes, generated input
+32 sessions, 2048 hooks, 3.39s incl. lifecycle, p50=45.94ms p95=91.74ms
+
+Workflow and browser, isolated test inputs
+308 real tool hooks, p50=6.93ms p95=13.62ms
+Dashboard passed. Zero requests in 3 seconds idle.
+Approval, replay protection, auto-stop, restart and offline checks passed.
+
+Collector, generated HTTP traffic, ../baseline built from fe90486
+1 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=2.619 req/s=191 p50=4.458ms p95=9.900ms p99=30.088ms cpu_ticks=378 sampled_peak_RSS=13.39MiB
+1 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.157 req/s=3193 p50=0.253ms p95=0.671ms p99=1.244ms cpu_ticks=11 sampled_peak_RSS=10.79MiB
+2 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=2.555 req/s=196 p50=4.603ms p95=9.331ms p99=18.924ms cpu_ticks=364 sampled_peak_RSS=13.54MiB
+2 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.176 req/s=2838 p50=0.269ms p95=0.777ms p99=1.834ms cpu_ticks=12 sampled_peak_RSS=10.85MiB
+3 ../baseline
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=2.810 req/s=178 p50=4.565ms p95=14.208ms p99=21.611ms cpu_ticks=395 sampled_peak_RSS=13.45MiB
+3 bin/server-linux-amd64
+CPU ticks/second: 100
+requests=500 concurrency=1 failed=0 seconds=0.283 req/s=1769 p50=0.299ms p95=1.599ms p99=7.681ms cpu_ticks=20 sampled_peak_RSS=11.29MiB
+CPU ticks/second: 100
+requests=3000000 concurrency=64 failed=0 seconds=72.816 req/s=41200 p50=0.777ms p95=4.620ms p99=8.423ms cpu_ticks=25694 sampled_peak_RSS=21.82MiB
+sessions=64 tools=1500000 tokens=1800000000
+CPU ticks/second: 100
+requests=1000000 concurrency=128 failed=0 seconds=21.009 req/s=47598 p50=1.271ms p95=7.645ms p99=12.211ms cpu_ticks=7500 sampled_peak_RSS=28.54MiB
+sessions=128 tools=500000 tokens=600000000
+CPU ticks/second: 100
+requests=200000 concurrency=512 failed=0 seconds=13.001 req/s=15383 p50=14.610ms p95=96.505ms p99=204.695ms cpu_ticks=5186 sampled_peak_RSS=42.60MiB
+sessions=512 tools=100000 tokens=120000000

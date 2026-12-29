@@ -38,6 +38,17 @@ func (s *session) tool(ev Event) string {
 		}
 	}
 	s.Tools++
+	// Use the same small set of categories on every input path.
+	name := ev.Tool
+	switch name {
+	case "Bash", "PowerShell", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit":
+	default:
+		name = "Other"
+	}
+	if s.ToolCounts == nil {
+		s.ToolCounts = make(map[string]int)
+	}
+	s.ToolCounts[name]++
 	if ev.Test {
 		s.Tests++
 	}

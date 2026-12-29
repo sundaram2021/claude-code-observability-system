@@ -16,8 +16,19 @@ type ModelUsageStat struct {
 	TotalTokens int     `json:"totalTokens"`
 }
 
+// Activity is a bounded time series. Empty buckets are genuine zeroes.
+type Activity struct {
+	Start  int64     `json:"start"`
+	Width  int64     `json:"width"`
+	Tools  []int     `json:"tools"`
+	Tokens []int     `json:"tokens"`
+	Spend  []float64 `json:"spend"`
+}
+
 // SystemMetrics aggregates overall platform statistics for Claude Code observability.
 type SystemMetrics struct {
+	Activity             *Activity        `json:"activity,omitempty"`
+	Unpriced             int              `json:"unpriced"`
 	TotalTraces          int              `json:"totalTraces"`
 	TotalSpans           int              `json:"totalSpans"`
 	TotalSessions        int              `json:"totalSessions"`
@@ -44,6 +55,9 @@ type SystemMetrics struct {
 // AddSpan incorporates a single span into running metrics.
 func (sm *SystemMetrics) AddSpan(s *Span) {
 	sm.TotalSpans++
+	if s.Kind == SpanKindGeneration && s.Tokens.TotalTokens > 0 && s.CostUSD == 0 && !s.Priced {
+		sm.Unpriced++
+	}
 	sm.Tokens.InputTokens += s.Tokens.InputTokens
 	sm.Tokens.OutputTokens += s.Tokens.OutputTokens
 	sm.Tokens.CacheReadInputTokens += s.Tokens.CacheReadInputTokens

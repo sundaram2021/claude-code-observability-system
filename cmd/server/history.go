@@ -50,7 +50,8 @@ func history(cfg *config.Config, store *repository.MemoryStore) (*coach.Engine, 
 		t.RootSpan = nil
 		valid := true
 		for _, p := range t.Spans {
-			if p == nil {
+			// Older dashboards stored generated examples alongside actual runs.
+			if p == nil || (p.ID == "gen_1_"+t.ID && p.ParentID == "span_root_"+t.ID) {
 				valid = false
 				break
 			}

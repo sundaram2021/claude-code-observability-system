@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/claude-code/observability/internal/agent"
 	"github.com/claude-code/observability/internal/handler"
 	"github.com/claude-code/observability/internal/repository"
 	"github.com/claude-code/observability/internal/service"
@@ -33,14 +32,12 @@ func TestHandler_CoverageBoost(t *testing.T) {
 	traceSvc := service.NewTraceService(store, bus)
 	sessSvc := service.NewSessionService(store, store)
 	metricSvc := service.NewMetricsService(store, store)
-	runner := agent.NewRunner(traceSvc, "", "claude-3-7-sonnet")
 
 	router := handler.NewRouter(handler.RouterConfig{
 		TraceHandler:   handler.NewTraceHandler(traceSvc, store),
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(runner),
 		SSEHandler:     handler.NewSSEHandler(bus),
 	})
 
@@ -80,7 +77,6 @@ func TestHandler_CoverageBoost(t *testing.T) {
 		SessionHandler: handler.NewSessionHandler(sessSvc),
 		MetricsHandler: handler.NewMetricsHandler(metricSvc),
 		IngestHandler:  handler.NewIngestHandler(traceSvc),
-		AgentHandler:   handler.NewAgentHandler(runner),
 		SSEHandler:     handler.NewSSEHandler(bus),
 	})
 	_ = wrapped
@@ -98,7 +94,6 @@ func TestHandler_PanicInRouter(t *testing.T) {
 		SessionHandler: handler.NewSessionHandler(nil),
 		MetricsHandler: handler.NewMetricsHandler(nil),
 		IngestHandler:  handler.NewIngestHandler(nil),
-		AgentHandler:   handler.NewAgentHandler(nil),
 		SSEHandler:     handler.NewSSEHandler(nil),
 	})
 
@@ -122,4 +117,3 @@ func TestHandler_Shutdown(t *testing.T) {
 	}
 	_ = called
 }
-

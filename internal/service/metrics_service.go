@@ -2,6 +2,7 @@ package service
 
 import (
 	"sort"
+	"time"
 
 	"github.com/claude-code/observability/internal/domain"
 	"github.com/claude-code/observability/internal/repository"
@@ -23,14 +24,22 @@ func NewMetricsService(traceRepo repository.TraceRepository, sessRepo repository
 
 // GetMetrics aggregates all system statistics across all recorded traces.
 func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
-	traces, _, err := s.traceRepo.ListTraces(domain.TraceFilter{Limit: 5000})
+	return s.Window("", time.Now())
+}
+
+// Window computes summary cards and the chart in the same pass over an
+// immutable snapshot. The normal CLI metrics endpoint skips the time series.
+func (s *MetricsService) Window(window string, now time.Time) (*domain.SystemMetrics, error) {
+	traces, _, err := s.traceRepo.ListTraces(domain.TraceFilter{})
 	if err != nil {
 		return nil, err
 	}
 
-	metrics := &domain.SystemMetrics{
-		TotalTraces: len(traces),
+	metrics := &domain.SystemMetrics{}
+	if window != "" {
+		metrics.Activity = timeline(window, now, traces)
 	}
+	sessions := make(map[string]struct{})
 
 	toolMap := make(map[string]*domain.ToolUsageStat)
 	modelMap := make(map[string]*domain.ModelUsageStat)
@@ -39,6 +48,20 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 	var countTTFT, countVel, errTraces, selfCorrectedCount int
 
 	for _, t := range traces {
+		if a := metrics.Activity; a != nil {
+			at := t.StartTime.UnixMilli()
+			if at < a.Start {
+				continue
+			}
+			idx := min(int((at-a.Start)/a.Width), len(a.Tokens)-1)
+			a.Tokens[idx] += t.TotalTokens.TotalTokens
+			a.Tools[idx] += t.ToolCount
+			a.Spend[idx] += t.TotalCost
+		}
+		if t.SessionID != "" {
+			sessions[t.SessionID] = struct{}{}
+		}
+		metrics.TotalTraces++
 		durations = append(durations, t.DurationMs)
 		totalLatency += t.DurationMs
 		totalSavings += t.CacheSavingsUSD
@@ -65,6 +88,7 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 		}
 	}
 
+	metrics.TotalSessions = len(sessions)
 	metrics.TotalCacheSavingsUSD = totalSavings
 	if countTTFT > 0 {
 		metrics.AvgTTFTMs = sumTTFT / float64(countTTFT)
@@ -80,6 +104,9 @@ func (s *MetricsService) GetMetrics() (*domain.SystemMetrics, error) {
 	metrics.Tools = s.flattenTools(toolMap)
 	metrics.Models = s.flattenModels(modelMap)
 	metrics.FinalizeRates()
+	if metrics.TotalTraces > 0 {
+		metrics.ErrorRate = 100 * float64(errTraces) / float64(metrics.TotalTraces)
+	}
 
 	return metrics, nil
 }
@@ -102,7 +129,7 @@ func (s *MetricsService) aggregateTool(span *domain.Span, tools map[string]*doma
 }
 
 func (s *MetricsService) aggregateModel(span *domain.Span, models map[string]*domain.ModelUsageStat) {
-	if span.Model == "" {
+	if span.Model == "" || span.Kind != domain.SpanKindGeneration {
 		return
 	}
 	m := span.Model
@@ -122,10 +149,7 @@ func (s *MetricsService) finalizeDurations(m *domain.SystemMetrics, durs []float
 	}
 	m.AvgLatencyMs = total / float64(len(durs))
 	sort.Float64s(durs)
-	p95Idx := int(float64(len(durs)) * 0.95)
-	if p95Idx >= len(durs) {
-		p95Idx = len(durs) - 1
-	}
+	p95Idx := (len(durs)*95 - 1) / 100
 	m.P95LatencyMs = durs[p95Idx]
 }
 
@@ -145,3 +169,22 @@ func (s *MetricsService) flattenModels(m map[string]*domain.ModelUsageStat) []do
 	return res
 }
 
+// Use rolling 1-hour or 6-hour buckets. All history fits 24 equal buckets
+// with at least one second each, regardless of the retention setting.
+func timeline(window string, now time.Time, rows []*domain.Trace) *domain.Activity {
+	count := 24
+	width := time.Hour.Milliseconds()
+	end := now.UnixMilli() + 1
+	switch window {
+	case "7d":
+		count = 28
+		width *= 6
+	case "all":
+		oldest := now.UnixMilli()
+		for _, t := range rows {
+			oldest = min(oldest, t.StartTime.UnixMilli())
+		}
+		width = max(time.Second.Milliseconds(), (end-oldest+23)/24)
+	}
+	return &domain.Activity{Start: end - int64(count)*width, Width: width, Tools: make([]int, count), Tokens: make([]int, count), Spend: make([]float64, count)}
+}

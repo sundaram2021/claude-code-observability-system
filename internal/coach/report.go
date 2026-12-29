@@ -33,9 +33,11 @@ func lesson(id string) Lesson {
 }
 
 type Report struct {
+	ToolCounts                                     map[string]int `json:",omitempty"`
 	AgentWarned                                    bool
 	Session, Project                               string
 	Updated                                        int64
+	Started, Ended                                 int64
 	Finished                                       bool
 	Tools, Failures, Edits, Tests, Tokens, Unknown int
 	Verification                                   string

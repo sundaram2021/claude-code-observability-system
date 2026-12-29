@@ -76,20 +76,50 @@ def browser():
         errors, requests = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("request", lambda r: requests.append(r.url))
+        page.set_default_timeout(5000)
         page.goto(url)
-        page.get_by_text("Project improvements", exact=True).wait_for(timeout=4000)
-        assert "Active · hook" in page.locator("#coach-view").inner_text() or "ACTIVE · HOOK" in page.locator("#coach-view").inner_text()
-        page.locator("details[data-id=verify] summary").click()
-        assert "0 of 1" in page.locator("details[data-id=verify]").inner_text()
+        page.get_by_text("Recent sessions", exact=True).wait_for()
+        assert "308" in page.locator(".stats").inner_text()
+        assert "Read" in page.locator(".legend").inner_text()
+        page.locator("#range").select_option("24h")
+        page.locator("button[data-metric=spend]").click()
+        page.locator(".bucket").last.hover()
+        page.locator(".tip").last.wait_for()
         if os.getenv("SCREENSHOT"):
             page.screenshot(path=os.environ["SCREENSHOT"], full_page=True)
-        page.locator("#coach-view select").select_option(index=1)
-        page.get_by_role("button", name="View session traces").click()
-        page.locator(".trace-card").first.wait_for(timeout=4000)
-        page.get_by_role("button", name="Learning", exact=True).click()
+        page.locator("nav a[href='#learning']").click()
+        change = page.locator("details[data-id=verify]")
+        change.locator("summary").click()
+        assert "Active · hook" in change.inner_text()
+        assert "0 of 1" in change.inner_text()
+        assert "2 of 2" in change.inner_text()
+        page.locator("nav a[href='#sessions']").click()
+        page.get_by_role("searchbox").fill("session-b")
+        page.wait_for_function("document.querySelectorAll('tbody tr').length === 1")
+        page.locator("tbody a").click()
+        page.get_by_text("View session traces").click()
+        page.locator("tbody a").click()
+        page.locator(".timeline details summary").first.click()
+        page.locator("[name=name]").fill("quality")
+        page.locator("[name=value]").fill("0.9")
+        page.get_by_text("Save score", exact=True).click()
+        page.get_by_text("quality · 0.9").wait_for()
+        page.get_by_text("All session traces").click()
+        page.locator("#status").select_option("ERROR")
+        page.get_by_text("No matching turns").wait_for()
+        page.locator("#status").select_option("SUCCESS")
+        page.locator("tbody a").first.wait_for()
+        with page.expect_download() as download:
+            page.get_by_text("Export matches").click()
+        exported = download.value.path().read_text()
+        assert "session-b" in exported and "session-a" not in exported
         page.set_viewport_size({"width": 390, "height": 850})
-        page.wait_for_timeout(900)
-        assert page.evaluate("document.documentElement.scrollWidth <= 390")
+        for tab, selector in [("overview",".plot"), ("sessions","tbody a"), ("traces","tbody a"),
+                              ("analytics","table"), ("setup",".guide"), ("learning",".lessons")]:
+            page.locator(f"nav a[href='#{tab}']").click()
+            page.locator(selector).first.wait_for()
+            assert page.evaluate("document.documentElement.scrollWidth <= 390"), tab
+        page.wait_for_timeout(1000)
         idle = len(requests)
         page.wait_for_timeout(3000)
         assert len(requests) == idle, requests[idle:]
@@ -103,7 +133,7 @@ with tempfile.TemporaryDirectory() as temp:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    project = Path(temp)/"demo project"
+    project = Path(temp)/"workflow test"
     project.mkdir()
     (project/"CLAUDE.md").write_text("Keep original.\n")
     config = Path(temp)/"data"
