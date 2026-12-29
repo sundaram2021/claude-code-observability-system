@@ -16,7 +16,7 @@ You need [Claude Code](https://code.claude.com/docs/en/setup), Git and Bash. On 
 
 ### 1. Install the plugin
 
-Choose one installation method. The marketplace uses the repository’s default branch. **To try [PR #2](https://github.com/sundaram2021/claude-code-observability-system/pull/2) before merge, use the checkout instructions below.**
+Install from GitHub with these commands in Bash or PowerShell.
 
 ```sh
 claude plugin marketplace add sundaram2021/claude-code-observability-system
@@ -25,12 +25,12 @@ claude plugin list
 ```
 
 <details>
-<summary>Install from a checkout or try the PR</summary>
+<summary>Alternative installation from a local checkout</summary>
 
-These commands work in Bash and PowerShell. After the PR merges, omit `--branch feature/claude-learning-loop`.
+Use this option if you want to keep a local copy of the plugin.
 
 ```sh
-git clone --depth 1 --branch feature/claude-learning-loop https://github.com/sundaram2021/claude-code-observability-system.git
+git clone --depth 1 https://github.com/sundaram2021/claude-code-observability-system.git
 claude plugin marketplace add ./claude-code-observability-system
 claude plugin install agent-observability@agent-observability-marketplace
 claude plugin list
